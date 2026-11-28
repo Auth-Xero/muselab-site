@@ -11,6 +11,7 @@ import { PageSpinner } from "../../components/spinner";
 import { PresetBadge } from "../../components/permissions";
 import ProjectMembers from "../../components/project-members";
 import ProjectFiles from "../../components/project-files";
+import ProjectPresence from "../../components/project-presence";
 import useRequireLogin from "../../hooks/useRequireLogin";
 import useApi from "../../hooks/useApi";
 import { apiRequest } from "../../utils/api";
@@ -195,7 +196,9 @@ function OwnershipPanel({ project, members, session, isOwner, staff, onReload })
             </Button>
           </div>
           {staff && !isOwner && (
-            <p className="text-xs text-amber-200/80">You see these actions because you are an administrator.</p>
+            <p className="text-xs text-amber-200/80">
+              You see these actions because you are {session && session.isAdmin ? "an administrator" : "a moderator"}.
+            </p>
           )}
         </div>
       ) : (
@@ -223,7 +226,7 @@ function OwnershipPanel({ project, members, session, isOwner, staff, onReload })
         <p>
           <b className="text-teal-300">{selected?.username}</b> becomes the owner of{" "}
           <b>{project.name}</b> and gets every permission, including transferring and deleting the
-          project. You stay a member; the new owner decides your permissions from then on.
+          project. You stay a member as Manager; the new owner decides your permissions from then on.
         </p>
       </ConfirmDialog>
       <ConfirmDialog
@@ -390,7 +393,11 @@ export default function ProjectPage() {
 
       <div className="flex flex-wrap items-center gap-2 mb-6 text-sm text-white/70">
         <span>Your access:</span>
-        {me ? <PresetBadge preset={me.preset} /> : <Badge tone="amber">Administrator</Badge>}
+        {me ? (
+          <PresetBadge preset={me.preset} />
+        ) : (
+          <Badge tone="amber">{session && !session.isAdmin && session.isModerator ? "Moderator" : "Administrator"}</Badge>
+        )}
         <span className="text-white/50">{me && !me.isOwner ? accessSummary(me.permissions) : ""}</span>
       </div>
 
@@ -409,6 +416,7 @@ export default function ProjectPage() {
           <ProjectFiles project={project} session={session} myPermissions={myPermissions} onReload={reload} />
         </div>
         <div className="lg:col-span-2 flex flex-col gap-6">
+          <ProjectPresence projectId={project.projectId} session={session} />
           <ProjectMembers
             project={project}
             members={members}

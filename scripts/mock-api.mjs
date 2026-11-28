@@ -99,6 +99,18 @@ function userByName(name) {
 
 const projects = [];
 
+/** The first version of every new project: the default score, uploaded by the owner. */
+function defaultVersion(project, owner, date) {
+  return {
+    id: hex(32),
+    fileName: project.version >= 4 ? "muselab_project.mscz" : "muselab_project.mscx",
+    version: 1,
+    date,
+    title: "Default MuseLab Project",
+    user: { id: owner.id, username: owner.username },
+  };
+}
+
 function addProject({ id, name, owner, members = [], genre, ensemble, version, daysAgo, files }) {
   const ownerUser = userByName(owner);
   const project = {
@@ -116,7 +128,8 @@ function addProject({ id, name, owner, members = [], genre, ensemble, version, d
     project.members.set(userByName(username).id, normalizePermissions(permissions));
   });
   const uploaders = [...project.members.keys()];
-  for (let i = 0; i < files; i += 1) {
+  project.files.push(defaultVersion(project, ownerUser, project.date));
+  for (let i = 1; i < files; i += 1) {
     const uploader = userById(pick(uploaders));
     project.files.push({
       id: hex(32),
@@ -515,9 +528,10 @@ function requirePermission(project, user, permission) {
 }
 
 function validPermissions(list) {
-  if (list === undefined) return null;
-  if (!Array.isArray(list) || list.some((p) => !PERMISSIONS.includes(p))) {
-    throw new HttpError(400, apiError("Bad Request", "permissions: unknown permission"));
+  if (list === undefined || list === null) return null;
+  const unknown = Array.isArray(list) ? list.find((p) => !PERMISSIONS.includes(p)) : list;
+  if (unknown !== undefined) {
+    throw new HttpError(400, apiError("Bad Request", `Unknown permission: ${unknown}`));
   }
   return normalizePermissions(list);
 }
@@ -556,7 +570,7 @@ route("GET", "/auth/logout", async ({ req }) => {
 route("POST", "/auth/register", async ({ body }) => {
   const { username = "", email = "", password = "" } = json(body);
   const name = String(username).trim();
-  if (name.length < 3 || name.length > 20) throw new HttpError(400, message("Username must be between 3 and 20 characters"));
+  if (name.length < 3 || name.length > 20) throw new HttpError(400, apiError("Bad Request", "username: size must be between 3 and 20"));
   if (String(password).length < 8 || String(password).length > 40) {
     throw new HttpError(400, apiError("Bad Request", "password: Password must be between 8 and 40 characters (at most 72 bytes)"));
   }
@@ -572,11 +586,13 @@ route("POST", "/auth/register", async ({ body }) => {
 
 route("GET", "/auth/verify/:code", async ({ params }) => {
   const userId = verificationCodes.get(params.code);
-  if (!/^[a-zA-Z0-9]{36}$/.test(params.code) || !userId) {
+  const user = userId ? userById(userId) : null;
+  if (!/^[a-zA-Z0-9]{36}$/.test(params.code) || !user) {
     throw new HttpError(404, { status: 404, message: "Invalid verification code." });
   }
-  verificationCodes.delete(params.code);
-  userById(userId).verified = true;
+  // Following a link again (or any link of a verified account) is fine, like on the server.
+  if (user.verified) return { status: 200, message: "Email already verified." };
+  user.verified = true;
   return { status: 200, message: "Successfully verified email." };
 });
 
@@ -635,7 +651,7 @@ route("POST", "/account/change_username", async ({ req, body }) => {
   const { user } = authUser(req);
   const { password, newUsername = "" } = json(body);
   const name = String(newUsername).trim();
-  if (name.length < 3 || name.length > 20) throw new HttpError(400, message("Username must be between 3 and 20 characters"));
+  if (name.length < 3 || name.length > 20) throw new HttpError(400, apiError("Bad Request", "newUsername: size must be between 3 and 20"));
   if (!checkPassword(user, password)) throw new HttpError(403, message("Unable to update username."));
   if (name.toLowerCase() === user.username.toLowerCase()) throw new HttpError(400, message("New username must be different from current username"));
   if (userByName(name)) throw new HttpError(400, message("Username is already in use!"));
@@ -677,11 +693,12 @@ function deletionCheck(user) {
     .filter((p) => p.members.size > 1)
     .map((p) => ({ projectId: p.projectId, name: p.name, memberCount: p.members.size }));
   const willDelete = owned.filter((p) => p.members.size <= 1).map((p) => ({ projectId: p.projectId, name: p.name }));
-  const admins = users.filter((u) => u.roles.includes("ROLE_ADMIN"));
-  let reason = null;
-  if (blockers.length) reason = "owns_shared_projects";
-  else if (user.roles.includes("ROLE_ADMIN") && admins.length === 1) reason = "last_admin";
-  return { canDelete: reason === null, blockers, willDelete, ...(reason ? { reason } : {}) };
+  const admins = users.filter((u) => u.roles.includes("ROLE_ADMIN") && u.verified);
+  // Every reason, so an only admin who also owns shared projects learns both.
+  const reasons = [];
+  if (blockers.length) reasons.push("owns_shared_projects");
+  if (user.roles.includes("ROLE_ADMIN") && admins.length <= 1) reasons.push("last_admin");
+  return { canDelete: reasons.length === 0, blockers, willDelete, ...(reasons.length ? { reason: reasons[0] } : {}), reasons };
 }
 
 /** MOCK_ACCOUNT_DELETION=404|401: answer like a server that does not have these endpoints. */
@@ -702,17 +719,21 @@ route("POST", "/account/delete", async ({ req, body }) => {
   const { user } = authUser(req);
   requireAccountDeletion();
   const { password } = json(body);
-  if (!checkPassword(user, password)) throw new HttpError(403, apiError("wrong_password"));
-  const check = deletionCheck(user);
-  if (check.reason === "owns_shared_projects") {
-    throw new HttpError(409, {
-      error: "owns_shared_projects",
-      message: "Transfer or delete the projects you share with other members first.",
-      blockers: check.blockers,
-    });
+  if (typeof password !== "string" || !password.trim()) {
+    throw new HttpError(400, apiError("Bad Request", "password: must not be blank"));
   }
-  if (check.reason === "last_admin") {
-    throw new HttpError(409, apiError("last_admin", "The only administrator cannot delete their account."));
+  if (!checkPassword(user, password)) throw new HttpError(403, apiError("wrong_password", "The password is not correct."));
+  const check = deletionCheck(user);
+  if (!check.canDelete) {
+    const messages = [];
+    if (check.reasons.includes("owns_shared_projects")) {
+      messages.push("Transfer or delete the projects you share with other members first.");
+    }
+    if (check.reasons.includes("last_admin")) {
+      messages.push(messages.length ? "You are also the only admin; make another account an admin first."
+        : "You are the only admin; make another account an admin first.");
+    }
+    throw new HttpError(409, { error: check.reason, message: messages.join(" "), reasons: check.reasons, blockers: check.blockers });
   }
   for (let i = projects.length - 1; i >= 0; i -= 1) {
     const project = projects[i];
@@ -761,10 +782,13 @@ route("GET", "/projects/get/:id/role", async ({ req, params }) => {
   return { role, projectId: project.projectId, userId: user.id, username: user.username, permissions: permissionsOf(project, user) };
 });
 
-/** ProjectCreateRequest / ProjectUpdateRequest: @Size(max = 32) on name. */
+/** ProjectCreateRequest / ProjectUpdateRequest: @Size(max = 32) on name, never blank. */
 function requireNameLength(name) {
   if (name != null && String(name).length > 32) {
     throw new HttpError(400, apiError("Bad Request", "name: Project name must be at most 32 characters"));
+  }
+  if (name != null && !String(name).trim()) {
+    throw new HttpError(400, apiError("Bad Request", "name: Project name must not be blank"));
   }
 }
 
@@ -785,6 +809,7 @@ route("POST", "/projects/create", async ({ req, body }) => {
     members: new Map([[user.id, PERMISSIONS.slice()]]),
     files: [],
   };
+  project.files.push(defaultVersion(project, user, project.date));
   projects.push(project);
   return { id: project.projectId, name: project.name, version: project.version };
 });
@@ -825,7 +850,7 @@ route("POST", "/projects/:id/add/user", async ({ req, params, body }) => {
   if (!invitee) throw new HttpError(404, message(`User not found: ${username}`));
   if (project.members.has(invitee.id)) return null; // already a member: 200 without a body
   project.members.set(invitee.id, wanted);
-  return { id: invitee.id, username: invitee.username };
+  return memberJson(project, invitee.id);
 });
 
 route("POST", "/projects/:id/remove/user", async ({ req, params, body }) => {
@@ -845,15 +870,18 @@ route("PUT", "/projects/:id/members/:userId/permissions", async ({ req, params, 
   const { user } = authUser(req);
   const project = memberProject(user, params.id);
   requirePermission(project, user, "manage");
-  const targetId = Number(params.userId);
-  if (!project.members.has(targetId)) throw new HttpError(404, apiError("not_found", "That user is not a member of this project."));
-  if (project.ownerId === targetId) throw new HttpError(403, apiError("forbidden", "The owner's permissions cannot be changed."));
-  if (targetId === user.id && project.ownerId !== user.id && !isStaff(user)) {
-    throw new HttpError(403, apiError("forbidden", "You cannot change your own permissions."));
-  }
-  requireOutranks(project, user, targetId);
   const wanted = validPermissions(json(body).permissions);
   if (!wanted) throw new HttpError(400, apiError("Bad Request", "permissions: must not be null"));
+  const targetId = Number(params.userId);
+  if (!project.members.has(targetId)) throw new HttpError(404, apiError("Not Found", "This user is not a member of the project."));
+  // Nobody changes their own permissions (the owner's cannot be changed at all).
+  if (targetId === user.id && project.ownerId !== user.id) {
+    throw new HttpError(403, apiError("forbidden", "You cannot change your own permissions."));
+  }
+  if (project.ownerId === targetId) {
+    throw new HttpError(403, apiError("forbidden", "The project owner's membership and permissions cannot be changed."));
+  }
+  requireOutranks(project, user, targetId);
   const mine = permissionsOf(project, user);
   if (!wanted.every((p) => mine.includes(p))) {
     throw new HttpError(403, apiError("forbidden", "You cannot grant permissions you do not have."));
@@ -906,18 +934,63 @@ route("DELETE", "/projects/get/:id/files/delete/:fileId", async ({ req, params }
   return null;
 });
 
+// Presence (made up: the mock has no live sessions). Positions are 0-based indexes, as the plugins send them.
+const PRESENCE = {
+  12: [
+    { username: "bob", measure: 16, staff: 2, staffName: "Trumpet in B\u266d 1", activity: "editing", joinedMinutesAgo: 23, updatedSecondsAgo: 4 },
+    { username: "dave", measure: 3, staff: 0, staffName: "Flute", activity: "selecting", joinedMinutesAgo: 11, updatedSecondsAgo: 40 },
+    { username: "alice", measure: null, staff: null, staffName: null, activity: null, joinedMinutesAgo: 2, updatedSecondsAgo: null },
+  ],
+  31: [{ username: "carol", measure: 41, staff: 1, staffName: "Piano", activity: "typing", joinedMinutesAgo: 4, updatedSecondsAgo: 1 }],
+};
+
+route("GET", "/projects/:id/presence", async ({ req, params }) => {
+  const { user } = authUser(req);
+  const project = projectById(params.id);
+  if (!project || (!project.members.has(user.id) && !isStaff(user))) {
+    throw new HttpError(403, message("You are not a member of this project."));
+  }
+  const now = Date.now();
+  const second = (ms) => iso(Math.floor(ms / 1000) * 1000).replace(".000Z", "Z");
+  const entries = (PRESENCE[project.projectId] || [])
+    .map((p) => ({ ...p, member: userByName(p.username) }))
+    .filter((p) => p.member && project.members.has(p.member.id))
+    .map((p) => {
+      // The position moves a little on every refresh, so the panel can be seen updating.
+      const drift = p.measure === null ? 0 : Math.floor(now / 10000) % 3;
+      return {
+        user: { id: p.member.id, username: p.member.username },
+        measure: p.measure === null ? null : p.measure + drift,
+        staff: p.staff,
+        staffName: p.staffName,
+        activity: p.activity,
+        since: second(now - p.joinedMinutesAgo * 60000),
+        updatedAt: p.updatedSecondsAgo === null ? null : second(now - p.updatedSecondsAgo * 1000),
+      };
+    })
+    .sort((a, b) => a.since.localeCompare(b.since));
+  return { projectId: project.projectId, generatedAt: second(now), users: entries };
+});
+
 // Files
+const OPEN_IN_MUSESCORE_4 = "Open and save this score in MuseScore 4 first";
+
 route("POST", "/files/upload", async ({ req, body }) => {
   const { user } = authUser(req);
   const { fields, files } = multipart(body, req.headers["content-type"]);
   const file = files.file;
   if (!file || !file.content.length) throw new HttpError(400, "Please do not upload an empty file!");
   const project = projectById(fields.project_id);
-  if (!project || !project.members.has(user.id)) throw new HttpError(403, "Project not found!");
+  if (!project || (!project.members.has(user.id) && !isStaff(user))) throw new HttpError(403, "Project not found!");
+  // A new version becomes everyone's live score: save and edit (save is named first).
   requirePermission(project, user, "save");
-  const isZip = file.content[0] === 0x50 && file.content[1] === 0x4b;
-  const looksLikeScore = isZip || file.content.subarray(0, 400).toString("utf8").includes("<museScore");
-  if (!looksLikeScore) throw new HttpError(400, apiError("Bad Request", "This is not a MuseScore score."));
+  requirePermission(project, user, "edit");
+  const head = file.content.subarray(0, 400).toString("utf8");
+  const xmlVersion = /<museScore version="(\d+)/.exec(head);
+  if (project.version >= 4 && xmlVersion && Number(xmlVersion[1]) < 4) {
+    // "error" carries the text too: the upload dialog shows the server's text.
+    throw new HttpError(400, apiError(OPEN_IN_MUSESCORE_4, OPEN_IN_MUSESCORE_4));
+  }
   const stored = {
     id: hex(32),
     fileName: (fields.name || file.filename || "score").slice(0, 64),
@@ -994,7 +1067,9 @@ function parseDate(value, endOfDay) {
   if (!value) return null;
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
   const ms = Date.parse(dateOnly ? `${value}T00:00:00Z` : value);
-  if (Number.isNaN(ms)) throw new HttpError(400, apiError("bad_request", `Invalid date: ${value}`));
+  if (Number.isNaN(ms)) {
+    throw new HttpError(400, apiError("bad_request", "from and to must be ISO dates (2026-11-28) or times (2026-11-28T10:00:00Z)"));
+  }
   return dateOnly && endOfDay ? ms + DAY - 1 : ms;
 }
 
@@ -1006,12 +1081,23 @@ route("GET", "/admin/logs", async ({ req, query }) => {
   const projectId = query.get("projectId");
   const from = parseDate(query.get("from"), false);
   const to = parseDate(query.get("to"), true);
-  const q = (query.get("q") || "").trim();
-  if (q.length > 200) throw new HttpError(400, apiError("bad_request", "q: at most 200 characters"));
-  if (kind && kind !== "plugin" && kind !== "server") throw new HttpError(400, apiError("bad_request", "kind: plugin or server"));
-  const page = Math.max(0, Number.parseInt(query.get("page") || "0", 10) || 0);
-  const size = Math.min(100, Math.max(1, Number.parseInt(query.get("size") || "50", 10) || 50));
-  const needle = q.toLowerCase();
+  const q = query.get("q") || "";
+  if (kind && kind !== "plugin" && kind !== "server") throw new HttpError(400, apiError("bad_request", "kind must be plugin or server"));
+  const sort = query.get("sort");
+  if (sort && sort !== "newest" && sort !== "oldest") throw new HttpError(400, apiError("bad_request", "sort must be newest or oldest"));
+  if (q.length > 200) throw new HttpError(400, apiError("bad_request", "q must be at most 200 characters"));
+  const integer = (value, fallback) => {
+    if (value === null || !value.trim()) return fallback;
+    if (!/^-?\d+$/.test(value.trim())) throw new HttpError(400, apiError("bad_request", "projectId, page and size must be integers"));
+    return Number(value.trim());
+  };
+  integer(projectId, null);
+  const page = integer(query.get("page"), 0);
+  const size = integer(query.get("size"), 50);
+  if (page < 0 || size < 1 || size > 100) {
+    throw new HttpError(400, apiError("bad_request", "page must be 0 or more and size between 1 and 100"));
+  }
+  const needle = q.trim().toLowerCase();
   let items = logs.filter(({ meta, raw }) => {
     if (kind && meta.kind !== kind) return false;
     if (username && (meta.username || "").toLowerCase() !== username) return false;
@@ -1022,7 +1108,7 @@ route("GET", "/admin/logs", async ({ req, query }) => {
     if (needle && !raw.toLowerCase().includes(needle)) return false;
     return true;
   });
-  if (query.get("sort") === "oldest") items = items.slice().reverse();
+  if (sort === "oldest") items = items.slice().reverse();
   return {
     items: items.slice(page * size, page * size + size).map((l) => l.meta),
     total: items.length,
@@ -1034,7 +1120,7 @@ route("GET", "/admin/logs", async ({ req, query }) => {
 
 function findLog(id) {
   const log = logs.find((l) => l.meta.id === id);
-  if (!log) throw new HttpError(404, apiError("not_found", "Log not found. It may have been deleted or expired."));
+  if (!log) throw new HttpError(404, apiError("not_found", "No such log"));
   return log;
 }
 
@@ -1042,7 +1128,12 @@ route("GET", "/admin/logs/:id", async ({ req, params }) => {
   const { user } = authUser(req);
   requireAdmin(user);
   const log = findLog(decodeURIComponent(params.id));
-  return { meta: log.meta, lines: log.lines.slice(0, MAX_LOG_LINES), truncated: log.lines.length > MAX_LOG_LINES };
+  return {
+    meta: log.meta,
+    lines: log.lines.slice(0, MAX_LOG_LINES),
+    truncated: log.lines.length > MAX_LOG_LINES,
+    retentionDays: RETENTION_DAYS,
+  };
 });
 
 route("GET", "/admin/logs/:id/raw", async ({ req, params }) => {

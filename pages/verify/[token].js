@@ -20,6 +20,7 @@ export default function Verify() {
         active &&
         setResult({
           ok: false,
+          status: err.status,
           message: err.status === 404 ? "This verification link is not valid." : err.message,
         })
     );
@@ -44,9 +45,17 @@ export default function Verify() {
           {result.ok ? (
             <Button href="/login">Log into your new account</Button>
           ) : (
-            <Button href="/login" variant="secondary">
-              Back to login
-            </Button>
+            <>
+              {result.status === 404 && (
+                <p className="text-white/70 mb-6 max-w-md mx-auto">
+                  Verification links work for 7 days. Log in with your username and password to get
+                  a new one.
+                </p>
+              )}
+              <Button href="/login" variant="secondary">
+                Back to login
+              </Button>
+            </>
           )}
         </>
       )}

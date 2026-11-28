@@ -119,7 +119,9 @@ export default function Login() {
         {unverified && (
           <form onSubmit={resend} className="flex flex-col gap-3 mt-6 pt-6 border-t border-slate-700">
             <p className="text-sm text-white/70">
-              Did not get the verification email? Enter your email address to get a new link.
+              Did not get the verification email? It can take a few minutes, and it may be in your
+              spam or junk folder (it comes from contact@muselab.app). Enter your email address to
+              get a new link.
             </p>
             <TextField
               label="Email"
@@ -134,7 +136,7 @@ export default function Login() {
               </Notice>
             )}
             <Button type="submit" variant="secondary" loading={resendBusy}>
-              Send verification email
+              Resend verification email
             </Button>
           </form>
         )}

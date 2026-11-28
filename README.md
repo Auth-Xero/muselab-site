@@ -42,8 +42,16 @@ npm run dev:mock
 
 Open http://localhost:3000. `scripts/mock-api.mjs` (plain Node, no dependencies) implements
 every endpoint the site calls, including the admin/account contract (`docs/admin-api.md` in the
-API repository) and per-member project permissions (`docs/project-permissions.md`). All data
-is made up and lives in memory: restarting resets it.
+API repository), per-member project permissions and the project presence list
+(`docs/project-permissions.md`), with the answers (status codes, error bodies, checks) of the
+real API server. All data is made up and lives in memory: restarting resets it. The mock has no
+live sessions: *Band Show* and *Jazz Combo* always show made-up users in "In the session now".
+
+To try the site against the real API server instead, run the API's development server
+(`scripts/dev-server.sh` in the API repository: http://127.0.0.1:8080, users `dev1`…`dev4`,
+`devdel`, `devadmin`) and start the site with
+`NEXT_PUBLIC_API_BASE=http://127.0.0.1:8080/api npm run dev`. Its verification and password
+reset links are written to the API server's log.
 
 Every mock account uses the password **`muselab-demo1`**:
 

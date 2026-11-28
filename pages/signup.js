@@ -11,6 +11,7 @@ import {
   PASSWORD_MIN,
   USERNAME_MAX,
   USERNAME_MIN,
+  showSuccess,
   validateEmail,
   validatePassword,
   validateUsername,
@@ -26,6 +27,25 @@ export default function Signup() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendMessage, setResendMessage] = useState(null);
+
+  const resend = async () => {
+    setResendBusy(true);
+    try {
+      const data = await apiRequest("/auth/resend_verification", {
+        method: "POST",
+        body: { email: email.trim() },
+        auth: false,
+      });
+      setResendMessage({ tone: "success", text: data?.message || "Verification email sent." });
+      showSuccess("Verification email sent.");
+    } catch (err) {
+      setResendMessage({ tone: "error", text: err.message });
+    } finally {
+      setResendBusy(false);
+    }
+  };
 
   const onSubmit = async (e) => {
     e.preventDefault();
@@ -61,6 +81,18 @@ export default function Signup() {
               <p>{done}</p>
               <p>Open the link in the email we sent to {email.trim()} to verify your account.</p>
             </Notice>
+            <p className="text-sm text-white/70">
+              No email after a few minutes? Look in your spam or junk folder: it comes from
+              contact@muselab.app.
+            </p>
+            {resendMessage && (
+              <Notice tone={resendMessage.tone} role="status">
+                <p>{resendMessage.text}</p>
+              </Notice>
+            )}
+            <Button variant="secondary" onClick={resend} loading={resendBusy}>
+              Resend verification email
+            </Button>
             <Button href="/login">Go to login</Button>
           </div>
         ) : (

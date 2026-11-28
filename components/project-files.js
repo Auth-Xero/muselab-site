@@ -117,7 +117,7 @@ function UploadDialog({ open, onClose, project, onUploaded }) {
   );
 }
 
-/** Versions of the project: sort, download, upload (`save`), delete (own with `save`, or `manage`). */
+/** Versions of the project: sort, download, upload (`save` and `edit`), delete (own with `save`, or `manage`). */
 export default function ProjectFiles({ project, session, myPermissions, onReload }) {
   const [sort, setSort] = useState("newest");
   const [uploading, setUploading] = useState(false);
@@ -130,6 +130,8 @@ export default function ProjectFiles({ project, session, myPermissions, onReload
   )?.id;
   const sorted = files.slice().sort(SORTS[sort].compare);
   const canSave = myPermissions.includes("save");
+  // A new version becomes everyone's live score: the server wants edit as well as save.
+  const canUpload = canSave && myPermissions.includes("edit");
   const canManage = myPermissions.includes("manage");
 
   const mayDelete = (file) =>
@@ -183,7 +185,7 @@ export default function ProjectFiles({ project, session, myPermissions, onReload
                 </option>
               ))}
             </select>
-            {canSave && (
+            {canUpload && (
               <Button size="sm" onClick={() => setUploading(true)}>
                 <FiUploadCloud aria-hidden="true" /> Upload
               </Button>
@@ -193,7 +195,7 @@ export default function ProjectFiles({ project, session, myPermissions, onReload
       />
       {sorted.length === 0 ? (
         <EmptyState icon={FiFileText} title="No versions yet.">
-          <p>Save the score from the MuseLab plugin{canSave ? " or upload a file here" : ""}.</p>
+          <p>Save the score from the MuseLab plugin{canUpload ? " or upload a file here" : ""}.</p>
         </EmptyState>
       ) : (
         <ul className="divide-y divide-slate-700/70">

@@ -56,7 +56,8 @@ export function logListUrl() {
   return lastListUrl;
 }
 
-// retentionDays as last reported by GET /admin/logs (the detail endpoint does not send it).
+// retentionDays as last reported by GET /admin/logs, for log details from servers that do not
+// send it with GET /admin/logs/{id}.
 let retentionDays = 30;
 
 export function rememberRetentionDays(days) {

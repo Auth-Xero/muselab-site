@@ -175,7 +175,7 @@ function LogContent() {
             {meta.summary}
           </p>
         )}
-        <Meta meta={meta} retentionDays={knownRetentionDays()} now={now} />
+        <Meta meta={meta} retentionDays={data.retentionDays || knownRetentionDays()} now={now} />
       </Panel>
       <LogViewer
         lines={lines}

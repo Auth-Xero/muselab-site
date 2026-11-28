@@ -155,6 +155,7 @@ export default function DeleteAccountSection() {
       ...(prev || {}),
       canDelete: false,
       reason: err.code,
+      reasons: Array.isArray(err.data?.reasons) ? err.data.reasons : [err.code],
       blockers: Array.isArray(err.data?.blockers) ? err.data.blockers : prev?.blockers || [],
       blockedMessage: err.message,
     }));
@@ -162,8 +163,10 @@ export default function DeleteAccountSection() {
 
   const blockers = Array.isArray(data?.blockers) ? data.blockers : [];
   const willDelete = Array.isArray(data?.willDelete) ? data.willDelete : [];
-  const lastAdmin = data?.reason === "last_admin";
-  const ownsShared = blockers.length > 0 || data?.reason === "owns_shared_projects";
+  // Every reason the server gives (reasons); older servers sent only the first one (reason).
+  const reasons = Array.isArray(data?.reasons) ? data.reasons : data?.reason ? [data.reason] : [];
+  const lastAdmin = reasons.includes("last_admin");
+  const ownsShared = blockers.length > 0 || reasons.includes("owns_shared_projects");
 
   return (
     <Panel aria-labelledby="delete-account-heading" className="ring-rose-500/40">

@@ -12,7 +12,7 @@ import {
 import Button from "./button";
 import { Checkbox, INPUT_CLASS } from "./forms";
 import { Notice } from "./ui";
-import { formatDateTime, formatNumber, formatTime } from "../utils/format";
+import { formatDateTime, formatNumber, formatTime, plural } from "../utils/format";
 import { LEVELS, LEVEL_STYLES, levelOf } from "../utils/logs";
 import { showError, showSuccess } from "../utils/verify";
 
@@ -39,9 +39,30 @@ function Highlighted({ text, needle, current }) {
   return parts;
 }
 
+/**
+ * Scrolls the list sideways so the current match of the focused row is visible (centred,
+ * clear of the sticky line-number column), or back to the start of the line when the row
+ * has no match (e.g. a jump to an error).
+ */
+function revealHorizontally(el, row) {
+  const mark = row.querySelector("mark[data-current]");
+  if (!mark) {
+    el.scrollLeft = 0;
+    return;
+  }
+  const box = el.getBoundingClientRect();
+  const gutter = row.firstElementChild ? row.firstElementChild.getBoundingClientRect().width : 0;
+  const m = mark.getBoundingClientRect();
+  const left = box.left + gutter;
+  const right = box.left + el.clientWidth;
+  if (m.left >= left && m.right <= right) return;
+  el.scrollLeft += m.left + m.width / 2 - (left + (right - left) / 2);
+}
+
 /** Only the rows in view are rendered, so logs with 20,000 lines stay fast. */
 function VirtualLines({ rows, focus, focusKey, renderRow, label }) {
   const ref = useRef(null);
+  const reveal = useRef(false);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState(600);
 
@@ -61,7 +82,19 @@ function VirtualLines({ rows, focus, focusKey, renderRow, label }) {
     if (top < el.scrollTop || top + ROW_HEIGHT > el.scrollTop + el.clientHeight) {
       el.scrollTo({ top: Math.max(0, top - el.clientHeight / 3) });
     }
+    reveal.current = true;
   }, [focus, focusKey]);
+
+  // Then sideways, once the row is rendered (after a long vertical jump that is the next
+  // render): on phones only a few characters of each line fit next to the fixed columns.
+  useEffect(() => {
+    const el = ref.current;
+    if (!reveal.current || !el) return;
+    const row = el.querySelector("[data-focus-row]");
+    if (!row) return;
+    reveal.current = false;
+    revealHorizontally(el, row);
+  });
 
   const start = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
   const end = Math.min(rows.length, Math.ceil((scrollTop + viewport) / ROW_HEIGHT) + OVERSCAN);
@@ -94,6 +127,7 @@ export default function LogViewer({ lines, truncated, onDownload, onDelete, down
   const [onlyMatches, setOnlyMatches] = useState(false);
   const [focus, setFocus] = useState(null); // index into `rows`
   const [focusKey, setFocusKey] = useState(0);
+  const [jumpedTo, setJumpedTo] = useState("match"); // what the last jump looked for: "match" | "error"
   const needle = query.trim().toLowerCase();
 
   const counts = useMemo(() => {
@@ -131,17 +165,18 @@ export default function LogViewer({ lines, truncated, onDownload, onDelete, down
     [rows]
   );
 
-  const jump = (index) => {
+  const jump = (index, kind) => {
     setFocus(index);
     setFocusKey((k) => k + 1);
+    setJumpedTo(kind);
   };
 
-  const step = (list, direction) => {
+  const step = (list, direction, kind) => {
     if (list.length === 0) return;
     const current = focus ?? (direction > 0 ? -1 : rows.length);
     const next =
       direction > 0 ? list.find((i) => i > current) ?? list[0] : [...list].reverse().find((i) => i < current) ?? list[list.length - 1];
-    jump(next);
+    jump(next, kind);
   };
 
   const onSearch = (value) => {
@@ -149,7 +184,7 @@ export default function LogViewer({ lines, truncated, onDownload, onDelete, down
     const text = value.trim().toLowerCase();
     const base = onlyMatches && text ? leveled.filter((row) => (row.line.text || "").toLowerCase().includes(text)) : leveled;
     const found = matchesOf(base, text);
-    if (found.length) jump(found[0]);
+    if (found.length) jump(found[0], "match");
     else setFocus(null);
   };
 
@@ -169,7 +204,7 @@ export default function LogViewer({ lines, truncated, onDownload, onDelete, down
       .join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      showSuccess(`Copied ${formatNumber(rows.length)} lines.`);
+      showSuccess(`Copied ${plural(rows.length, "line")}.`);
     } catch {
       showError("Could not copy to the clipboard. Use the download instead.");
     }
@@ -177,6 +212,29 @@ export default function LogViewer({ lines, truncated, onDownload, onDelete, down
 
   const matchPosition = focus !== null ? matches.indexOf(focus) : -1;
   const errorPosition = focus !== null ? errors.indexOf(focus) : -1;
+  const current = focus !== null ? rows[focus] : null;
+  const where = current ? `line ${formatNumber(current.number)}` : "";
+  const snippet = current ? (current.line.text || "").trim().slice(0, 120) : "";
+
+  const searchStatus = needle
+    ? matches.length
+      ? matchPosition >= 0
+        ? `${formatNumber(matchPosition + 1)} of ${plural(matches.length, "matching line")} · ${where}`
+        : plural(matches.length, "matching line")
+      : "No matches"
+    : "Enter: next match · Shift+Enter: previous match";
+  const errorStatus = errorPosition >= 0 ? `Error ${formatNumber(errorPosition + 1)} of ${formatNumber(errors.length)} · ${where}` : "";
+
+  // One live region for both kinds of jumps, with the line number and text of the line
+  // jumped to: the highlighted row itself is not reachable for screen readers.
+  let announcement = "";
+  if (current && jumpedTo === "error" && errorPosition >= 0) {
+    announcement = `Error ${errorPosition + 1} of ${errors.length}, ${where}: ${snippet}`;
+  } else if (needle && current && matchPosition >= 0) {
+    announcement = `Match ${matchPosition + 1} of ${matches.length}, ${where}: ${snippet}`;
+  } else if (needle) {
+    announcement = matches.length ? plural(matches.length, "matching line") : "No matches";
+  }
   const navButton =
     "inline-flex items-center justify-center size-9 rounded-md ring-1 ring-slate-600 text-white/80 hover:bg-slate-600/50 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed focus:outline-hidden focus-visible:ring-2 focus-visible:ring-teal-400";
 
@@ -187,12 +245,18 @@ export default function LogViewer({ lines, truncated, onDownload, onDelete, down
       <div
         key={row.number}
         style={{ height: ROW_HEIGHT }}
+        data-focus-row={isFocus ? "true" : undefined}
+        aria-current={isFocus ? "true" : undefined}
         className={`flex items-center gap-3 pr-4 whitespace-pre ${style.row} ${isFocus ? "bg-teal-500/20 shadow-[inset_3px_0_0_0_rgb(45_212_191)]" : ""}`}
       >
         <span className="sticky left-0 w-14 shrink-0 text-right pr-2 text-slate-500 bg-slate-950/90 select-none">
           {row.number}
         </span>
-        <span className="w-24 shrink-0 text-slate-400" title={row.line.ts ? formatDateTime(row.line.ts) : "No timestamp"}>
+        {/* Phones leave the time out, so more of the message fits next to the fixed columns. */}
+        <span
+          className="hidden sm:block w-24 shrink-0 text-slate-400"
+          title={row.line.ts ? formatDateTime(row.line.ts) : "No timestamp"}
+        >
           {row.line.ts ? formatTime(row.line.ts) : ""}
         </span>
         <span className={`w-12 shrink-0 font-bold ${style.text}`}>{style.label}</span>
@@ -229,43 +293,41 @@ export default function LogViewer({ lines, truncated, onDownload, onDelete, down
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
-                    step(matches, e.shiftKey ? -1 : 1);
+                    step(matches, e.shiftKey ? -1 : 1, "match");
                   }
                 }}
                 className={`${INPUT_CLASS} h-9 text-sm`}
-                placeholder="Find text (Enter: next, Shift+Enter: previous)"
+                placeholder="Find text"
                 aria-describedby="log-search-status"
               />
-              <button type="button" className={navButton} onClick={() => step(matches, -1)} disabled={!matches.length} aria-label="Previous match">
+              <button type="button" className={navButton} onClick={() => step(matches, -1, "match")} disabled={!matches.length} aria-label="Previous match">
                 <FiChevronUp aria-hidden="true" />
               </button>
-              <button type="button" className={navButton} onClick={() => step(matches, 1)} disabled={!matches.length} aria-label="Next match">
+              <button type="button" className={navButton} onClick={() => step(matches, 1, "match")} disabled={!matches.length} aria-label="Next match">
                 <FiChevronDown aria-hidden="true" />
               </button>
             </div>
-            <p id="log-search-status" className="text-xs text-white/60 min-h-4" aria-live="polite">
-              {needle
-                ? matches.length
-                  ? `${matchPosition >= 0 ? `${formatNumber(matchPosition + 1)} of ` : ""}${formatNumber(matches.length)} matching line${matches.length === 1 ? "" : "s"}`
-                  : "No matches"
-                : ""}
+            {/* The keyboard hint while the field is empty, then the match count. */}
+            <p id="log-search-status" className={`text-xs min-h-4 ${needle ? "text-white/60" : "text-white/50"}`}>
+              {searchStatus}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 text-sm text-rose-200">
-              <FiAlertOctagon aria-hidden="true" /> {formatNumber(errors.length)} errors
+              <FiAlertOctagon aria-hidden="true" /> {plural(errors.length, "error")}
             </span>
-            <button type="button" className={navButton} onClick={() => step(errors, -1)} disabled={!errors.length} aria-label="Previous error">
+            <button type="button" className={navButton} onClick={() => step(errors, -1, "error")} disabled={!errors.length} aria-label="Previous error">
               <FiArrowUp aria-hidden="true" />
             </button>
-            <button type="button" className={navButton} onClick={() => step(errors, 1)} disabled={!errors.length} aria-label="Next error">
+            <button type="button" className={navButton} onClick={() => step(errors, 1, "error")} disabled={!errors.length} aria-label="Next error">
               <FiArrowDown aria-hidden="true" />
             </button>
-            <span className="text-xs text-white/50 min-w-16" aria-live="polite">
-              {errorPosition >= 0 ? `error ${errorPosition + 1} of ${errors.length}` : ""}
-            </span>
+            <span className="text-xs text-white/50 min-w-16">{errorStatus}</span>
           </div>
         </div>
+        <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {announcement}
+        </p>
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <legend className="sr-only">Show levels</legend>
@@ -302,8 +364,9 @@ export default function LogViewer({ lines, truncated, onDownload, onDelete, down
       </div>
 
       <p className="text-xs text-white/50">
-        Showing {formatNumber(rows.length)} of {formatNumber(lines.length)} lines. Times are in your
-        time zone.
+        Showing {formatNumber(rows.length)} of {plural(lines.length, "line")}.{" "}
+        <span className="hidden sm:inline">Times are in your time zone.</span>
+        <span className="sm:hidden">The time of each line is shown on wider screens.</span>
       </p>
       {rows.length === 0 ? (
         <p className="text-sm text-white/60 py-10 text-center">No lines to show with these filters.</p>

@@ -6,9 +6,11 @@ import { apiRequest } from "../utils/api";
  * null to load nothing (e.g. until the user is known). Changing `path` loads again; the
  * previous data stays visible while the new request runs.
  *
+ * Options: `keepSessionOn401` (see apiRequest), for endpoints older servers do not have.
+ *
  * Returns { data, error, loading, reload, setData }.
  */
-export default function useApi(path) {
+export default function useApi(path, { keepSessionOn401 = false } = {}) {
   const [nonce, setNonce] = useState(0);
   const [state, setState] = useState({ key: null, data: undefined, error: null });
   const key = path ? `${path}#${nonce}` : null;
@@ -17,7 +19,7 @@ export default function useApi(path) {
     if (!path) return undefined;
     const controller = new AbortController();
     const requestKey = `${path}#${nonce}`;
-    apiRequest(path, { signal: controller.signal }).then(
+    apiRequest(path, { signal: controller.signal, keepSessionOn401 }).then(
       (data) => setState({ key: requestKey, data, error: null }),
       (error) => {
         if (error && error.name === "AbortError") return;
@@ -25,7 +27,7 @@ export default function useApi(path) {
       }
     );
     return () => controller.abort();
-  }, [path, nonce]);
+  }, [path, nonce, keepSessionOn401]);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
   const setData = useCallback(

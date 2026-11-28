@@ -9,7 +9,9 @@
 //
 // Environment: MOCK_API_PORT (default 4010), MOCK_LATENCY_MS (default 120),
 // MOCK_TOKEN_TTL_SECONDS (default 86400), MOCK_SITE_URL (for links printed to the console,
-// default http://localhost:3000).
+// default http://localhost:3000), MOCK_ACCOUNT_DELETION ("404" or "401": act like an API
+// server without the account deletion endpoints; 401 is what the older production server
+// answers for unknown paths).
 import http from "node:http";
 import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -20,6 +22,7 @@ const LATENCY = Number(process.env.MOCK_LATENCY_MS ?? 120);
 const TOKEN_TTL = Number(process.env.MOCK_TOKEN_TTL_SECONDS ?? 86400);
 const SITE_URL = process.env.MOCK_SITE_URL || "http://localhost:3000";
 const RETENTION_DAYS = 30;
+const ACCOUNT_DELETION = process.env.MOCK_ACCOUNT_DELETION || "on";
 const MAX_LOG_LINES = 20000;
 
 const PERMISSIONS = ["view", "chat", "edit", "save", "rename", "invite", "manage"];
@@ -681,10 +684,23 @@ function deletionCheck(user) {
   return { canDelete: reason === null, blockers, willDelete, ...(reason ? { reason } : {}) };
 }
 
-route("GET", "/account/deletion", async ({ req }) => deletionCheck(authUser(req).user));
+/** MOCK_ACCOUNT_DELETION=404|401: answer like a server that does not have these endpoints. */
+function requireAccountDeletion() {
+  if (ACCOUNT_DELETION === "401") {
+    throw new HttpError(401, apiError("Unauthorized", "Full authentication is required to access this resource"));
+  }
+  if (ACCOUNT_DELETION === "404") throw new HttpError(404, apiError("Not Found", "No static resource api/account/deletion."));
+}
+
+route("GET", "/account/deletion", async ({ req }) => {
+  const { user } = authUser(req);
+  requireAccountDeletion();
+  return deletionCheck(user);
+});
 
 route("POST", "/account/delete", async ({ req, body }) => {
   const { user } = authUser(req);
+  requireAccountDeletion();
   const { password } = json(body);
   if (!checkPassword(user, password)) throw new HttpError(403, apiError("wrong_password"));
   const check = deletionCheck(user);

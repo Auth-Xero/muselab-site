@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { FiAlertTriangle, FiExternalLink, FiRefreshCw, FiTrash2 } from "react-icons/fi";
+import { FiAlertTriangle, FiArrowRight, FiRefreshCw, FiTrash2 } from "react-icons/fi";
 import Button from "./button";
 import Modal from "./modal";
 import { TextField } from "./forms";
@@ -15,32 +15,45 @@ import { plural } from "../utils/format";
 
 const LINK = "text-teal-300 hover:text-teal-200 underline rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-teal-400";
 
+/**
+ * Projects with a link to each one's ownership panel. Blockers (`showMembers`) get a single
+ * "Transfer or delete <name>" link per row, so link lists do not name each project twice.
+ */
 function ProjectLinks({ projects, showMembers }) {
   return (
     <ul className="flex flex-col gap-2">
-      {projects.map((p) => (
-        <li
-          key={p.projectId}
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg ring-1 ring-slate-600 bg-slate-900/40 px-4 py-3"
-        >
-          <span className="min-w-0">
-            <Link href={`/projects/${p.projectId}#ownership`} className={`${LINK} font-black`}>
-              {p.name || `Project ${p.projectId}`}
-            </Link>
-            {showMembers && p.memberCount != null && (
-              <span className="text-white/60 text-sm"> · {plural(p.memberCount, "member")}</span>
+      {projects.map((p) => {
+        const name = p.name || `Project ${p.projectId}`;
+        const href = `/projects/${p.projectId}#ownership`;
+        return (
+          <li
+            key={p.projectId}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg ring-1 ring-slate-600 bg-slate-900/40 px-4 py-3"
+          >
+            <span className="min-w-0">
+              {showMembers ? (
+                <span className="font-black text-white break-words">{name}</span>
+              ) : (
+                <Link href={href} className={`${LINK} font-black`}>
+                  {name}
+                </Link>
+              )}
+              {showMembers && p.memberCount != null && (
+                <span className="text-white/60 text-sm"> · {plural(p.memberCount, "member")}</span>
+              )}
+            </span>
+            {showMembers && (
+              <Link
+                href={href}
+                className="inline-flex items-center gap-1 text-sm font-bold text-teal-300 hover:text-teal-200 rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-teal-400"
+              >
+                Transfer or delete<span className="sr-only"> {name}</span>
+                <FiArrowRight aria-hidden="true" />
+              </Link>
             )}
-          </span>
-          {showMembers && (
-            <Link
-              href={`/projects/${p.projectId}#ownership`}
-              className="inline-flex items-center gap-1 text-sm font-bold text-white/70 hover:text-white rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-teal-400"
-            >
-              Transfer or delete <FiExternalLink aria-hidden="true" />
-            </Link>
-          )}
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -125,9 +138,16 @@ function ConfirmDeleteDialog({ open, onClose, willDelete, onBlocked }) {
  * projects that have other members (listed, with links to transfer or delete them) or is the
  * only admin; projects the user owns alone are deleted with the account.
  */
+// How API servers without the deletion endpoint answer: 404/405/501, or 401 from the older
+// production server, which refuses every unknown path as unauthenticated.
+const NOT_AVAILABLE = new Set([401, 404, 405, 501]);
+
 export default function DeleteAccountSection() {
-  const { data, error, loading, reload, setData } = useApi("/account/deletion");
+  // This section is only shown once /account/me has loaded, so the session is known to be
+  // valid: a 401 here means "no such endpoint", not "logged out" (keepSessionOn401).
+  const { data, error, loading, reload, setData } = useApi("/account/deletion", { keepSessionOn401: true });
   const [confirming, setConfirming] = useState(false);
+  const unavailable = Boolean(error && !data && NOT_AVAILABLE.has(error.status));
 
   const onBlocked = (err) => {
     setConfirming(false);
@@ -159,7 +179,18 @@ export default function DeleteAccountSection() {
           )
         }
       />
-      {error && !data ? (
+      {unavailable ? (
+        // Not an error the user can do anything about (the API does not offer it yet).
+        <Notice tone="info" title="Deleting your account here is not available yet.">
+          <p>
+            To delete your account now, email{" "}
+            <a href="mailto:admin@muselab.app" className={LINK}>
+              admin@muselab.app
+            </a>{" "}
+            from the address of your account.
+          </p>
+        </Notice>
+      ) : error && !data ? (
         <Notice tone="error" role="alert" title="Could not check whether your account can be deleted.">
           <p>{error.message}</p>
           <div>
@@ -172,6 +203,12 @@ export default function DeleteAccountSection() {
         <Spinner label="Checking your projects…" showLabel />
       ) : (
         <div className="flex flex-col gap-5">
+          {/* "Check again" failed: the list below is from the previous check. */}
+          {error && (
+            <Notice tone="error" role="alert" title="Could not check again.">
+              <p>{error.message} What is shown below is from the previous check.</p>
+            </Notice>
+          )}
           {data.blockedMessage && (
             <Notice tone="error" role="alert">
               <p>{data.blockedMessage}</p>

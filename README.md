@@ -61,14 +61,17 @@ Every mock account uses the password **`muselab-demo1`**:
 Sign-up, password reset and email verification links are printed to the mock's console instead
 of being emailed. Environment variables of the mock: `MOCK_API_PORT` (4010),
 `MOCK_LATENCY_MS` (120, to see loading states), `MOCK_TOKEN_TTL_SECONDS` (86400; set it low to
-try session expiry), `PORT` for the Next.js port in `dev:mock` (3000).
+try session expiry), `MOCK_ACCOUNT_DELETION` (`404` or `401`: behave like an API server
+without the account deletion endpoints, to see the account page before they are deployed),
+`PORT` for the Next.js port in `dev:mock` (3000).
 
 ## How the code is organised
 
 - `utils/api.js`: the only place that calls the API. One base URL, `Authorization` only when
   there is a token (never `Bearer null`), errors as `ApiError` with the server's text (handles
   `{message}`, `{error, message}`, `{error: "<code>"}` and plain-text bodies), and a refused
-  token (401) logs out and opens the login page.
+  token (401) logs out and opens the login page (`keepSessionOn401` turns that off for probes of
+  endpoints older servers do not have, such as `GET /account/deletion`).
 - `utils/session.js`: the logged-in user in `localStorage` (same keys as before, so existing
   logins survive) with a `useSession()` hook; `hooks/useRequireLogin.js` and
   `hooks/useAdminAuth.js` guard pages (the admin check asks the API for the roles).

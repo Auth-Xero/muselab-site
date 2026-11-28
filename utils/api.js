@@ -175,7 +175,9 @@ function handleUnauthorized(redirect) {
  * Options: `method`, `body` (object → JSON; FormData/Blob/string as is), `query`,
  * `auth` (send the stored token; default true), `token` (another token),
  * `redirectOn401` (default true: a refused token logs out and opens the login page;
- * false: logs out without redirecting), `responseType` ("json" | "text" | "blob"), `signal`.
+ * false: logs out without redirecting), `keepSessionOn401` (default false; true: a 401 only
+ * throws, for probing endpoints that older API servers answer with 401 because they do not
+ * have them), `responseType` ("json" | "text" | "blob"), `signal`.
  * Throws an {@link ApiError} with the server's message.
  */
 export async function apiRequest(
@@ -187,6 +189,7 @@ export async function apiRequest(
     auth = true,
     token,
     redirectOn401 = true,
+    keepSessionOn401 = false,
     responseType = "json",
     signal,
   } = {}
@@ -218,7 +221,7 @@ export async function apiRequest(
     throw new ApiError("Could not reach the MuseLab server. Check your connection and try again.");
   }
 
-  if (res.status === 401 && sentToken) handleUnauthorized(redirectOn401);
+  if (res.status === 401 && sentToken && !keepSessionOn401) handleUnauthorized(redirectOn401);
 
   if (!res.ok) {
     const data = await readBody(res).catch(() => null);

@@ -335,8 +335,11 @@ function LogsContent() {
           onClick={() => setFiltersToggled(!filtersOpen)}
         >
           <span className="inline-flex items-center gap-2">
-            <FiFilter aria-hidden="true" /> Filters
-            {active > 0 && <span className="text-sm font-bold text-teal-200">({active} active)</span>}
+            <FiFilter aria-hidden="true" />
+            <span>
+              Filters
+              {active > 0 && <span className="text-sm font-bold text-teal-200"> ({active} active)</span>}
+            </span>
           </span>
           <FiChevronDown aria-hidden="true" className={`duration-200 ${filtersOpen ? "rotate-180" : ""}`} />
         </button>

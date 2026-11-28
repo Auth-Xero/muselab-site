@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { FiChevronLeft, FiChevronRight, FiFileText, FiFilter, FiX } from "react-icons/fi";
+import { FiChevronDown, FiChevronLeft, FiChevronRight, FiFileText, FiFilter, FiX } from "react-icons/fi";
 import AdminLayout from "../../../components/adminlayout";
 import Button from "../../../components/button";
 import { INPUT_CLASS, SELECT_CLASS } from "../../../components/forms";
@@ -46,7 +46,16 @@ function isoDay(offsetDays) {
 }
 
 function FilterForm({ initial, onApply, retentionDays }) {
+  const initialKey = JSON.stringify(initial);
   const [draft, setDraft] = useState(initial);
+  const [draftOf, setDraftOf] = useState(initialKey);
+  if (draftOf !== initialKey) {
+    // The filters in the URL changed (applied, cleared, Back): start again from them. Done
+    // here instead of remounting the form with a key, which would drop the keyboard focus
+    // from the button that was just pressed.
+    setDraftOf(initialKey);
+    setDraft(initial);
+  }
   const set = (key) => (e) => setDraft((d) => ({ ...d, [key]: e.target.value }));
   const field = "flex flex-col gap-1.5 min-w-0";
   const label = "text-xs font-bold text-white/60";
@@ -166,7 +175,7 @@ function FilterForm({ initial, onApply, retentionDays }) {
           {[
             ["Today", 0],
             ["Last 7 days", 6],
-            [`All (${retentionDays} days)`, null],
+            [`All (${plural(retentionDays, "day")})`, null],
           ].map(([text, days]) => (
             <button
               key={text}
@@ -292,6 +301,20 @@ function LogsContent() {
   const active = Object.keys(filters).filter((k) => k !== "size" && k !== "sort").length;
   const openLog = (item) => router.push(`/admin/logs/${encodeURIComponent(item.id)}`);
 
+  // On phones the filter form starts folded unless filters are set; null = not toggled yet.
+  const [filtersToggled, setFiltersToggled] = useState(null);
+  const filtersOpen = filtersToggled ?? active > 0;
+  const filtersToggle = useRef(null);
+
+  const applyFilters = (next) => {
+    go({ ...next, size: filters.size });
+    // Phones: fold the form again so the results are in view, and keep the focus on its toggle.
+    if (typeof window !== "undefined" && !window.matchMedia("(min-width: 48rem)").matches) {
+      setFiltersToggled(false);
+      filtersToggle.current?.focus();
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <Notice tone="info">
@@ -302,14 +325,26 @@ function LogsContent() {
       </Notice>
 
       <Panel>
-        {router.isReady && (
-          <FilterForm
-            key={JSON.stringify(filters)}
-            initial={filters}
-            retentionDays={retentionDays}
-            onApply={(next) => go({ ...next, size: filters.size })}
-          />
-        )}
+        {/* Phones: the filters fold away behind this button so the results start on the first screen. */}
+        <button
+          ref={filtersToggle}
+          type="button"
+          className="md:hidden w-full flex items-center justify-between gap-3 rounded-md text-left font-black text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-teal-400"
+          aria-expanded={filtersOpen}
+          aria-controls="log-filters"
+          onClick={() => setFiltersToggled(!filtersOpen)}
+        >
+          <span className="inline-flex items-center gap-2">
+            <FiFilter aria-hidden="true" /> Filters
+            {active > 0 && <span className="text-sm font-bold text-teal-200">({active} active)</span>}
+          </span>
+          <FiChevronDown aria-hidden="true" className={`duration-200 ${filtersOpen ? "rotate-180" : ""}`} />
+        </button>
+        <div id="log-filters" className={filtersOpen ? "mt-4 md:mt-0" : "hidden md:block"}>
+          {router.isReady && (
+            <FilterForm initial={filters} retentionDays={retentionDays} onApply={applyFilters} />
+          )}
+        </div>
       </Panel>
 
       <Panel className="p-0 sm:p-0 overflow-hidden" aria-labelledby="results-heading">
@@ -487,13 +522,14 @@ function LogsContent() {
 
         {data && total > 0 && (
           <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 border-t border-slate-700/70">
-            <Button size="sm" variant="ghost" disabled={page <= 0} onClick={() => go(filters, page - 1)}>
+            {/* softDisabled: pressing Next onto the last page must not drop the focus. */}
+            <Button size="sm" variant="ghost" softDisabled={page <= 0} onClick={() => go(filters, page - 1)}>
               <FiChevronLeft aria-hidden="true" /> Previous
             </Button>
             <span className="text-sm text-white/70">
               Page {formatNumber(page + 1)} of {formatNumber(pages)}
             </span>
-            <Button size="sm" variant="ghost" disabled={page + 1 >= pages} onClick={() => go(filters, page + 1)}>
+            <Button size="sm" variant="ghost" softDisabled={page + 1 >= pages} onClick={() => go(filters, page + 1)}>
               Next <FiChevronRight aria-hidden="true" />
             </Button>
           </nav>

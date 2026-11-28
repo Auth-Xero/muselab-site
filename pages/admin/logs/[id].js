@@ -12,7 +12,7 @@ import useApi from "../../../hooks/useApi";
 import useNow from "../../../hooks/useNow";
 import { apiDownload, apiRequest } from "../../../utils/api";
 import { setFlash } from "../../../utils/flash";
-import { formatBytes, formatDateTime, formatNumber, formatRelative } from "../../../utils/format";
+import { formatBytes, formatDateTime, formatRelative, plural } from "../../../utils/format";
 import { LOG_KINDS, expiresAt, formatExpiry, knownRetentionDays, logListUrl } from "../../../utils/logs";
 import { showError } from "../../../utils/verify";
 
@@ -86,14 +86,14 @@ function Meta({ meta, retentionDays, now }) {
       <div className={item}>
         <dt className={dt}>Size</dt>
         <dd className={dd}>
-          {formatBytes(meta.sizeBytes)} · {formatNumber(meta.lineCount)} lines
+          {formatBytes(meta.sizeBytes)} · {meta.lineCount != null ? plural(meta.lineCount, "line") : "— lines"}
         </dd>
       </div>
       <div className={item}>
         <dt className={dt}>Issues</dt>
         <dd className="flex flex-wrap gap-1.5 mt-0.5">
-          <Badge tone={meta.errorCount ? "rose" : "slate"}>{formatNumber(meta.errorCount ?? 0)} errors</Badge>
-          <Badge tone={meta.warningCount ? "amber" : "slate"}>{formatNumber(meta.warningCount ?? 0)} warnings</Badge>
+          <Badge tone={meta.errorCount ? "rose" : "slate"}>{plural(meta.errorCount ?? 0, "error")}</Badge>
+          <Badge tone={meta.warningCount ? "amber" : "slate"}>{plural(meta.warningCount ?? 0, "warning")}</Badge>
         </dd>
       </div>
     </dl>
@@ -152,7 +152,8 @@ function LogContent() {
     try {
       await apiRequest(path, { method: "DELETE" });
       setFlash("success", "Log deleted.");
-      router.push(logListUrl());
+      // Replace: Back must not return to the deleted log's "does not exist" page.
+      router.replace(logListUrl());
     } catch (err) {
       showError(err.message);
       setDeleting(false);

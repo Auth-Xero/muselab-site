@@ -67,7 +67,7 @@ function LiveRooms({ live, now }) {
                       <div className="text-xs text-white/50">#{room.projectId}</div>
                     </td>
                     <td className={TD_CLASS}>
-                      <span className="sr-only">{users.length} users: </span>
+                      <span className="sr-only">{plural(users.length, "user")}: </span>
                       <ul className="flex flex-wrap gap-1.5">
                         {users.map((name) => (
                           <li key={name} className="px-2 py-0.5 rounded-md bg-slate-700/60 text-white/90 text-xs font-bold">
@@ -95,13 +95,23 @@ function LiveRooms({ live, now }) {
 function StatsContent() {
   const { data: stats, error, loading, reload } = useApi("/admin/stats");
   const [auto, setAuto] = useState(false);
+  // Whether the latest load was asked for with the Refresh button (announced when it is done).
+  const [manual, setManual] = useState(false);
   const now = useNow();
 
   useEffect(() => {
     if (!auto) return undefined;
-    const timer = setInterval(reload, AUTO_REFRESH_MS);
+    const timer = setInterval(() => {
+      setManual(false);
+      reload();
+    }, AUTO_REFRESH_MS);
     return () => clearInterval(timer);
   }, [auto, reload]);
+
+  const refresh = () => {
+    setManual(true);
+    reload();
+  };
 
   if (!stats) {
     return error ? (
@@ -120,12 +130,21 @@ function StatsContent() {
   return (
     <div className={`flex flex-col gap-6 ${loading ? "opacity-70" : ""} duration-300`} aria-busy={loading || undefined}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-white/60" aria-live="polite">
+        {/* Not a live region: the relative time changes every minute. */}
+        <p className="text-sm text-white/60">
           Generated{" "}
           <time dateTime={stats.generatedAt} title={formatDateTime(stats.generatedAt)}>
             {formatRelative(stats.generatedAt, now)}
           </time>
           {error && <span className="text-rose-300"> · refresh failed: {error.message}</span>}
+        </p>
+        {/* Announces the end of a refresh asked for with the button (automatic ones are silent). */}
+        <p className="sr-only" role="status">
+          {manual && !loading
+            ? error
+              ? `Refresh failed: ${error.message}`
+              : "Statistics refreshed."
+            : ""}
         </p>
         <div className="flex flex-wrap items-center gap-4">
           <Checkbox
@@ -133,7 +152,7 @@ function StatsContent() {
             checked={auto}
             onChange={(e) => setAuto(e.target.checked)}
           />
-          <Button size="sm" variant="ghost" onClick={reload} disabled={loading}>
+          <Button size="sm" variant="ghost" onClick={refresh} softDisabled={loading} aria-busy={loading || undefined}>
             <FiRefreshCw aria-hidden="true" className={loading ? "animate-spin" : ""} /> Refresh
           </Button>
         </div>

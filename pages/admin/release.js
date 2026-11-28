@@ -29,8 +29,14 @@ function ReleaseContent() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex justify-end">
-        <Button size="sm" variant="ghost" onClick={reload} disabled={loading}>
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {/* The data above stays on screen when a refresh fails, so say that it did. */}
+        {error && (
+          <p className="text-sm text-rose-300" role="alert">
+            Refresh failed: {error.message}
+          </p>
+        )}
+        <Button size="sm" variant="ghost" onClick={reload} softDisabled={loading} aria-busy={loading || undefined}>
           <FiRefreshCw aria-hidden="true" className={loading ? "animate-spin" : ""} /> Refresh
         </Button>
       </div>

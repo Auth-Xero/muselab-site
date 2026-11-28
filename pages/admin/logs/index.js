@@ -10,8 +10,8 @@ import { PageSpinner } from "../../../components/spinner";
 import { TABLE_CLASS, TD_CLASS, TH_CLASS } from "../../../components/admin-ui";
 import useApi from "../../../hooks/useApi";
 import useNow from "../../../hooks/useNow";
-import { formatBytes, formatDateTime, formatNumber, formatRelative, plural } from "../../../utils/format";
-import { expiresAt, rememberLogList, rememberRetentionDays } from "../../../utils/logs";
+import { formatBytes, formatDateTime, formatNumber, plural } from "../../../utils/format";
+import { expiresAt, formatExpiry, rememberLogList, rememberRetentionDays } from "../../../utils/logs";
 
 const FILTER_KEYS = ["q", "kind", "user", "projectId", "from", "to", "sort", "size"];
 const DEFAULT_SIZE = 50;
@@ -37,10 +37,12 @@ function filtersFrom(query) {
   return { filters: f, page: Number.isFinite(page) && page > 0 ? page : 0 };
 }
 
+/**
+ * The UTC date (YYYY-MM-DD) `offsetDays` days ago. `from` and `to` are sent as ISO dates,
+ * read as whole UTC days with `to` included (the contract's times are all UTC).
+ */
 function isoDay(offsetDays) {
-  const d = new Date(Date.now() - offsetDays * 24 * 3600 * 1000);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return new Date(Date.now() - offsetDays * 24 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 function FilterForm({ initial, onApply, retentionDays }) {
@@ -127,23 +129,43 @@ function FilterForm({ initial, onApply, retentionDays }) {
         </div>
         <div className={field}>
           <label htmlFor="log-from" className={label}>
-            From
+            From (UTC day)
           </label>
-          <input id="log-from" type="date" className={`${INPUT_CLASS} h-10 text-sm`} value={draft.from || ""} onChange={set("from")} />
+          <input
+            id="log-from"
+            type="date"
+            className={`${INPUT_CLASS} h-10 text-sm`}
+            value={draft.from || ""}
+            max={draft.to || undefined}
+            onChange={set("from")}
+            aria-describedby="log-dates-hint"
+          />
         </div>
         <div className={field}>
           <label htmlFor="log-to" className={label}>
-            To (including)
+            To (UTC day, included)
           </label>
-          <input id="log-to" type="date" className={`${INPUT_CLASS} h-10 text-sm`} value={draft.to || ""} onChange={set("to")} />
+          <input
+            id="log-to"
+            type="date"
+            className={`${INPUT_CLASS} h-10 text-sm`}
+            value={draft.to || ""}
+            min={draft.from || undefined}
+            onChange={set("to")}
+            aria-describedby="log-dates-hint"
+          />
         </div>
       </div>
+      <p id="log-dates-hint" className="text-xs text-white/50 -mt-2">
+        Dates are whole days in UTC, so they can differ by a few hours from the local times in the
+        list. Both the From and the To day are included.
+      </p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Date presets">
-          <span className="text-xs font-bold text-white/60">Quick range:</span>
+          <span className="text-xs font-bold text-white/60">Quick range (UTC days):</span>
           {[
-            ["Last 24 hours", 1],
-            ["Last 7 days", 7],
+            ["Today", 0],
+            ["Last 7 days", 6],
             [`All (${retentionDays} days)`, null],
           ].map(([text, days]) => (
             <button
@@ -210,6 +232,20 @@ function Client({ item }) {
   );
 }
 
+/** "deleted in 12 days" under a log, with the exact date as a tooltip. */
+function ExpiryNote({ expires, now, className = "" }) {
+  if (!expires || !now) return null;
+  const due = expires <= now;
+  return (
+    <div
+      className={`text-xs ${due ? "text-amber-200/80" : "text-white/50"} ${className}`}
+      title={`Deleted automatically on ${formatDateTime(expires)}`}
+    >
+      {formatExpiry(expires, now)}
+    </div>
+  );
+}
+
 function LogsContent() {
   const router = useRouter();
   const now = useNow();
@@ -227,21 +263,32 @@ function LogsContent() {
     rememberRetentionDays(reportedRetention);
   }, [reportedRetention]);
 
-  const go = (nextFilters, nextPage = 0) => {
+  const go = (nextFilters, nextPage = 0, { replace = false } = {}) => {
     const query = {};
     Object.entries(nextFilters).forEach(([key, value]) => {
       if (value !== undefined && value !== null && String(value).trim() !== "") query[key] = String(value).trim();
     });
     if (nextPage > 0) query.page = String(nextPage);
-    router.push({ pathname: "/admin/logs", query }, undefined, { shallow: true, scroll: false });
+    router[replace ? "replace" : "push"]({ pathname: "/admin/logs", query }, undefined, { shallow: true, scroll: false });
   };
 
   const items = Array.isArray(data?.items) ? data.items : [];
   const total = data?.total ?? 0;
   const retentionDays = data?.retentionDays ?? DEFAULT_RETENTION;
   const pages = Math.max(1, Math.ceil(total / size));
+  // E.g. after deleting the only log of the last page, or an old link after the cleanup ran.
+  const pastEnd = Boolean(data) && !loading && total > 0 && page >= pages;
   const first = total === 0 ? 0 : page * size + 1;
   const last = Math.min(total, (page + 1) * size);
+  const filtersKey = JSON.stringify(filters);
+
+  // Move a page number past the end to the last page (replace, so Back skips the empty page).
+  useEffect(() => {
+    if (!pastEnd) return;
+    const query = JSON.parse(filtersKey);
+    if (pages > 1) query.page = String(pages - 1);
+    router.replace({ pathname: "/admin/logs", query }, undefined, { shallow: true, scroll: false });
+  }, [pastEnd, pages, filtersKey, router]);
   const active = Object.keys(filters).filter((k) => k !== "size" && k !== "sort").length;
   const openLog = (item) => router.push(`/admin/logs/${encodeURIComponent(item.id)}`);
 
@@ -271,7 +318,9 @@ function LogsContent() {
             {data
               ? total === 0
                 ? "No logs"
-                : `${formatNumber(first)}–${formatNumber(last)} of ${plural(total, "log")}`
+                : pastEnd || first > last
+                  ? plural(total, "log")
+                  : `${formatNumber(first)}–${formatNumber(last)} of ${plural(total, "log")}`
               : "Logs"}
             {active > 0 && <span className="text-white/50 font-bold text-sm"> · {plural(active, "filter")}</span>}
           </h2>
@@ -301,8 +350,14 @@ function LogsContent() {
             </div>
           ) : !data ? (
             <PageSpinner label="Loading logs…" />
+          ) : items.length === 0 && total > 0 ? (
+            <EmptyState icon={FiFileText} title="This page is past the end of the list.">
+              <Button size="sm" variant="ghost" onClick={() => go(filters, pages - 1, { replace: true })}>
+                Go to the last page
+              </Button>
+            </EmptyState>
           ) : items.length === 0 ? (
-            <EmptyState icon={FiFileText} title="No logs match these filters.">
+            <EmptyState icon={FiFileText} title={active > 0 ? "No logs match these filters." : "No logs yet."}>
               {active > 0 && (
                 <Button size="sm" variant="ghost" onClick={() => go({})}>
                   Clear filters
@@ -328,6 +383,7 @@ function LogsContent() {
                         {item.username || "no user"}
                         {item.projectName ? ` · ${item.projectName}` : ""} · {formatBytes(item.sizeBytes)}
                       </p>
+                      <ExpiryNote expires={expiresAt(item.createdAt, retentionDays)} now={now} className="mt-1" />
                       <div className="mt-2">
                         <Issues item={item} />
                       </div>
@@ -371,9 +427,7 @@ function LogsContent() {
                             >
                               {formatDateTime(item.createdAt)}
                             </Link>
-                            <div className="text-xs text-white/50" title={expires ? `Deleted automatically on ${formatDateTime(expires)}` : undefined}>
-                              {expires && now ? `deleted ${formatRelative(expires, now)}` : ""}
-                            </div>
+                            <ExpiryNote expires={expires} now={now} />
                           </td>
                           <td className={TD_CLASS}>
                             <KindBadge kind={item.kind} />

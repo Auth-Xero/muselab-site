@@ -22,7 +22,7 @@ import {
   myPermissionsOf,
   supportsPermissions,
 } from "../../utils/permissions";
-import { showError, showSuccess } from "../../utils/verify";
+import { PROJECT_NAME_MAX, showError, showSuccess, validateProjectName } from "../../utils/verify";
 
 function EditDetailsDialog({ open, onClose, project, onSaved }) {
   const [name, setName] = useState(project.name || "");
@@ -33,12 +33,15 @@ function EditDetailsDialog({ open, onClose, project, onSaved }) {
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    if (!name.trim()) {
-      setError("The title cannot be empty.");
-      return;
-    }
     const changes = {};
-    if (name.trim() !== project.name) changes.name = name.trim();
+    if (name.trim() !== project.name) {
+      const invalid = validateProjectName(name);
+      if (invalid) {
+        setError(invalid);
+        return;
+      }
+      changes.name = name.trim();
+    }
     if (genre.trim() !== (project.genre || "")) changes.genre = genre.trim() || "Any";
     if (ensemble.trim() !== (project.ensemble || "")) changes.ensemble = ensemble.trim() || "Any";
     if (Object.keys(changes).length === 0) {
@@ -60,7 +63,15 @@ function EditDetailsDialog({ open, onClose, project, onSaved }) {
   return (
     <Modal open={open} onClose={busy ? undefined : onClose} title="Edit project details">
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-        <TextField label="Title" data-autofocus value={name} onChange={(e) => setName(e.target.value)} maxLength={64} required />
+        <TextField
+          label="Title"
+          data-autofocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={PROJECT_NAME_MAX}
+          hint={`Up to ${PROJECT_NAME_MAX} characters.`}
+          required
+        />
         <TextField label="Genre" value={genre} onChange={(e) => setGenre(e.target.value)} maxLength={64} />
         <TextField
           label="Ensemble"

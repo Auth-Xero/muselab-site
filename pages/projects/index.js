@@ -11,6 +11,7 @@ import { PageSpinner } from "../../components/spinner";
 import useRequireLogin from "../../hooks/useRequireLogin";
 import useApi from "../../hooks/useApi";
 import { apiRequest } from "../../utils/api";
+import { PROJECT_NAME_MAX, validateProjectName } from "../../utils/verify";
 
 const SORTS = [
   { value: "newest", label: "Newest" },
@@ -31,8 +32,9 @@ function CreateProjectDialog({ open, onClose }) {
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    if (!name.trim()) {
-      setError("Give the project a title.");
+    const invalid = validateProjectName(name);
+    if (invalid) {
+      setError(invalid);
       return;
     }
     setBusy(true);
@@ -62,7 +64,8 @@ function CreateProjectDialog({ open, onClose }) {
           data-autofocus
           value={name}
           onChange={(e) => setName(e.target.value)}
-          maxLength={64}
+          maxLength={PROJECT_NAME_MAX}
+          hint={`Up to ${PROJECT_NAME_MAX} characters.`}
           required
         />
         <TextField

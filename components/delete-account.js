@@ -142,6 +142,8 @@ export default function DeleteAccountSection() {
 
   const blockers = Array.isArray(data?.blockers) ? data.blockers : [];
   const willDelete = Array.isArray(data?.willDelete) ? data.willDelete : [];
+  const lastAdmin = data?.reason === "last_admin";
+  const ownsShared = blockers.length > 0 || data?.reason === "owns_shared_projects";
 
   return (
     <Panel aria-labelledby="delete-account-heading" className="ring-rose-500/40">
@@ -175,29 +177,37 @@ export default function DeleteAccountSection() {
               <p>{data.blockedMessage}</p>
             </Notice>
           )}
-          {data.reason === "owns_shared_projects" || blockers.length > 0 ? (
-            <div className="flex flex-col gap-3">
-              <Notice tone="warning" title="Your account cannot be deleted yet.">
-                <p>
-                  You own {blockers.length === 1 ? "a project" : `${blockers.length} projects`} that
-                  other people are members of. Transfer ownership to another member or delete{" "}
-                  {blockers.length === 1 ? "it" : "them"} first, then check again.
-                </p>
-              </Notice>
-              <ProjectLinks projects={blockers} showMembers />
-            </div>
-          ) : data.reason === "last_admin" ? (
+          {/* Each reason on its own, so an admin who also owns shared projects learns both. */}
+          {lastAdmin && !data.blockedMessage && (
             <Notice tone="warning" title="Your account cannot be deleted.">
               <p>
                 You are the only administrator. Make another account an administrator before
                 deleting this one.
               </p>
             </Notice>
-          ) : !data.canDelete ? (
+          )}
+          {ownsShared && (
+            <div className="flex flex-col gap-3">
+              <Notice
+                tone="warning"
+                title={lastAdmin ? "You also own shared projects." : "Your account cannot be deleted yet."}
+              >
+                <p>
+                  {blockers.length === 0
+                    ? "You own projects that other people are members of."
+                    : `You own ${blockers.length === 1 ? "a project" : `${blockers.length} projects`} that other people are members of.`}{" "}
+                  Transfer ownership to another member or delete{" "}
+                  {blockers.length === 1 ? "it" : "them"} first, then check again.
+                </p>
+              </Notice>
+              <ProjectLinks projects={blockers} showMembers />
+            </div>
+          )}
+          {!data.canDelete && !lastAdmin && !ownsShared && !data.blockedMessage && (
             <Notice tone="warning" title="Your account cannot be deleted right now.">
               <p>Please contact us at admin@muselab.app.</p>
             </Notice>
-          ) : null}
+          )}
 
           <div className="flex flex-col gap-2 text-sm text-white/70">
             <p className="font-bold text-white/90">Deleting your account:</p>

@@ -48,9 +48,19 @@ export function PermissionList({ permissions, className = "" }) {
 
 /**
  * A preset <select>. Presets with permissions the user may not grant are disabled;
- * "Custom" appears when the current permissions match no preset.
+ * "Custom" appears when the current permissions match no preset. `onChange` only reports
+ * the choice: callers decide when to save, so arrowing through the list grants nothing.
  */
-export function PresetSelect({ value, onChange, grantable, disabled, label, hideLabel = false }) {
+export function PresetSelect({
+  value,
+  onChange,
+  grantable,
+  disabled,
+  label,
+  hideLabel = false,
+  selectRef,
+  describedBy,
+}) {
   const id = useId();
   return (
     <div className="flex flex-col gap-1.5">
@@ -59,9 +69,11 @@ export function PresetSelect({ value, onChange, grantable, disabled, label, hide
       </label>
       <select
         id={id}
+        ref={selectRef}
         className={`${SELECT_CLASS} h-10 text-sm`}
         value={value}
         disabled={disabled}
+        aria-describedby={describedBy}
         onChange={(e) => onChange(e.target.value)}
       >
         {PRESETS.map((preset) => {

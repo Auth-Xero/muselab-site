@@ -12,6 +12,17 @@ export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 20;
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 40;
+// ProjectCreateRequest / ProjectUpdateRequest: @Size(max = 32) on name.
+export const PROJECT_NAME_MAX = 32;
+
+export function validateProjectName(name) {
+  const value = (name || "").trim();
+  if (!value) return "Give the project a title.";
+  if (value.length > PROJECT_NAME_MAX) {
+    return `The title can have at most ${PROJECT_NAME_MAX} characters (it has ${value.length}).`;
+  }
+  return null;
+}
 
 export function validateUsername(username) {
   const value = (username || "").trim();

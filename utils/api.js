@@ -1,15 +1,30 @@
 // The one place that talks to the MuseLab API.
 //
-// The base URL comes from NEXT_PUBLIC_API_BASE (inlined at build time), e.g.
-// `NEXT_PUBLIC_API_BASE=http://localhost:4010/api npm run dev` for the mock API
-// (`npm run dev:mock` does that for you). Default: production.
+// The base URL comes from NEXT_PUBLIC_API_BASE (inlined at build time). Without it,
+// production builds (`next build`, so every Vercel deployment) use the production API and
+// `next dev` uses the local mock API on http://localhost:4010/api (`npm run mock-api`, or
+// `npm run dev:mock` for both), so a plain `npm run dev` never touches real accounts.
 import Router from "next/router";
 import { clearSession, getToken } from "./session";
 import { setFlash } from "./flash";
 
-const DEFAULT_API_BASE = "https://api.muselab.app/api";
+const PRODUCTION_API_BASE = "https://api.muselab.app/api";
+const DEVELOPMENT_API_BASE = "http://localhost:4010/api";
+const DEFAULT_API_BASE =
+  process.env.NODE_ENV === "production" ? PRODUCTION_API_BASE : DEVELOPMENT_API_BASE;
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_BASE || DEFAULT_API_BASE).replace(/\/+$/, "");
+
+if (
+  process.env.NODE_ENV !== "production" &&
+  typeof window !== "undefined" &&
+  API_BASE.startsWith(PRODUCTION_API_BASE.replace(/\/api$/, ""))
+) {
+  console.warn(
+    `[muselab] This development build talks to the PRODUCTION API (${API_BASE}). ` +
+      "Account and log deletions here change real data; use `npm run dev:mock` instead."
+  );
+}
 
 /** An error answered by the API (or a network failure, status 0). */
 export class ApiError extends Error {

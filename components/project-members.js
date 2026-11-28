@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { FiChevronDown, FiUserMinus, FiUserPlus } from "react-icons/fi";
 import Button from "./button";
 import { ConfirmDialog } from "./modal";
@@ -123,50 +123,93 @@ function AddMemberForm({ projectId, grantable, permissionsSupported, onAdded }) 
   );
 }
 
-function MemberRow({ member, isMe, editable, canRemove, grantable, projectId, onChanged, onRemove }) {
-  const [expanded, setExpanded] = useState(false);
-  const [pending, setPending] = useState(null);
-  const [saved, setSaved] = useState(false);
-  const shown = pending || member.permissions;
-  const preset = member.isOwner ? "owner" : presetFor(shown);
+const same = (a, b) => a.join(",") === b.join(",");
 
-  const save = async (permissions) => {
+/**
+ * One member. Choosing a preset or ticking permissions only changes a draft; "Save changes"
+ * sends it. Nothing is disabled while saving, so keyboard focus stays where it is, and edits
+ * made while a save runs stay in the draft for the next save.
+ */
+function MemberRow({ member, isMe, editable, canRemove, outranks, grantable, projectId, onChanged, onRemove }) {
+  const [expanded, setExpanded] = useState(false);
+  const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const selectRef = useRef(null);
+  const actionsRef = useRef(null);
+  const refocus = useRef(false);
+  const statusId = useId();
+
+  const current = normalizePermissions(member.permissions);
+  const shown = draft || current;
+  const dirty = draft !== null && !same(draft, current);
+  const savedPreset = member.isOwner ? "owner" : presetFor(current);
+  const draftPreset = presetFor(shown);
+
+  // When the Save/Cancel buttons disappear while focused, put focus back on the select.
+  useEffect(() => {
+    if (refocus.current && !dirty && !saving) {
+      refocus.current = false;
+      selectRef.current?.focus();
+    }
+  });
+
+  const choose = (permissions) => {
     const next = normalizePermissions(permissions);
-    setPending(next);
+    setDraft(same(next, current) ? null : next);
+    setSaved(false);
+  };
+
+  const focusInActions = () =>
+    typeof document !== "undefined" && Boolean(actionsRef.current?.contains(document.activeElement));
+
+  const cancel = () => {
+    if (saving) return;
+    refocus.current = focusInActions();
+    setDraft(null);
+  };
+
+  const save = async () => {
+    if (!dirty || saving) return;
+    const sent = draft;
+    setSaving(true);
     setSaved(false);
     try {
       const updated = await apiRequest(`/projects/${projectId}/members/${member.id}/permissions`, {
         method: "PUT",
-        body: { permissions: next },
+        body: { permissions: sent },
       });
-      const result = updated && Array.isArray(updated.permissions) ? updated.permissions : next;
+      const result = normalizePermissions(
+        updated && Array.isArray(updated.permissions) ? updated.permissions : sent
+      );
       onChanged(member.id, {
-        permissions: normalizePermissions(result),
+        permissions: result,
         preset: (updated && updated.preset) || presetFor(result),
         role: updated && updated.role,
       });
+      refocus.current = focusInActions();
+      // Keep whatever was changed while the request ran; drop the draft if it is now saved.
+      setDraft((d) => (d && !same(d, sent) && !same(d, result) ? d : null));
       setSaved(true);
       showSuccess(`Saved: ${member.username} is now ${presetLabel(presetFor(result))}.`);
     } catch (err) {
       showError(`Could not change ${member.username}'s permissions: ${err.message}`);
     } finally {
-      setPending(null);
+      setSaving(false);
     }
   };
 
-  const busy = pending !== null;
-
   return (
-    <li className="py-4 first:pt-0 last:pb-0 flex flex-col gap-3">
+    <li className="py-4 first:pt-0 last:pb-0 flex flex-col gap-3" aria-busy={saving || undefined}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex flex-wrap items-center gap-2">
           <span className="font-black text-white break-all">{member.username}</span>
           {isMe && <span className="text-xs text-white/50">(you)</span>}
-          <PresetBadge preset={preset} />
+          <PresetBadge preset={savedPreset} />
         </div>
         <div className="flex items-center gap-2">
           <span aria-live="polite" className="text-xs text-white/60 min-w-12 text-right">
-            {busy ? <Spinner size="sm" label="Saving…" showLabel /> : saved ? "Saved" : ""}
+            {saving ? <Spinner size="sm" label="Saving…" showLabel /> : saved ? "Saved" : ""}
           </span>
           {canRemove && (
             <button
@@ -181,20 +224,36 @@ function MemberRow({ member, isMe, editable, canRemove, grantable, projectId, on
           )}
         </div>
       </div>
-      <p className="text-xs text-white/60 -mt-2">
-        {member.isOwner ? "Owner: every permission, plus transfer and delete." : accessSummary(shown)}
+      <p id={statusId} className="text-xs text-white/60 -mt-2">
+        {member.isOwner
+          ? "Owner: every permission, plus transfer and delete."
+          : dirty
+            ? `Not saved yet: ${presetLabel(draftPreset)}, ${accessSummary(shown).toLowerCase()}.`
+            : accessSummary(current)}
       </p>
+      {outranks && (
+        <p className="text-xs text-amber-200/90 -mt-2">
+          Has permissions you don&apos;t have, so you can&apos;t change or remove them.
+        </p>
+      )}
       {editable ? (
-        <div className="flex flex-col gap-3">
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
           <div className="flex flex-wrap items-end gap-3">
-            <div className="w-48">
+            <div className="w-full sm:w-48">
               <PresetSelect
                 label={`Access for ${member.username}`}
                 hideLabel
-                value={preset}
+                value={draftPreset}
                 grantable={grantable}
-                disabled={busy}
-                onChange={(key) => save(presetPermissions(key))}
+                selectRef={selectRef}
+                describedBy={statusId}
+                onChange={(key) => choose(presetPermissions(key))}
               />
             </div>
             <button
@@ -210,17 +269,32 @@ function MemberRow({ member, isMe, editable, canRemove, grantable, projectId, on
           {expanded && (
             <div className="rounded-lg ring-1 ring-slate-600 bg-slate-900/40 p-4">
               <PermissionEditor
-                legend={`Permissions of ${member.username} (saved immediately)`}
+                legend={`Permissions of ${member.username}`}
                 value={shown}
                 grantable={grantable}
-                disabled={busy}
-                onChange={save}
+                onChange={choose}
               />
             </div>
           )}
-        </div>
+          {(dirty || saving) && (
+            <div ref={actionsRef} className="flex flex-wrap items-center gap-2">
+              <Button
+                type="submit"
+                size="sm"
+                aria-disabled={saving || !dirty || undefined}
+                aria-describedby={statusId}
+              >
+                {saving && <Spinner size="sm" label="Saving…" />}
+                Save changes
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={cancel} aria-disabled={saving || undefined}>
+                Cancel
+              </Button>
+            </div>
+          )}
+        </form>
       ) : (
-        !member.isOwner && preset === "custom" && <PermissionList permissions={shown} />
+        !member.isOwner && savedPreset === "custom" && <PermissionList permissions={current} />
       )}
     </li>
   );
@@ -264,7 +338,7 @@ export default function ProjectMembers({ project, members, session, myPermission
         title={`Members (${members.length})`}
         description={
           canManage && permissionsSupported
-            ? "Change what each member may do. Changes are saved right away."
+            ? "Pick a preset or individual permissions for a member, then save the change."
             : undefined
         }
         actions={
@@ -291,13 +365,18 @@ export default function ProjectMembers({ project, members, session, myPermission
       <ul className="divide-y divide-slate-700/70">
         {sorted.map((member) => {
           const isMe = Boolean(session && member.id === session.userId);
+          // The server refuses to change or remove a member who has permissions the caller lacks.
+          const outranks =
+            canManage && !member.isOwner && !isMe && !canGrantAll(myPermissions, member.permissions || []);
+          const manageable = canManage && !member.isOwner && !isMe && !outranks;
           return (
             <MemberRow
               key={member.id}
               member={member}
               isMe={isMe}
-              editable={canManage && permissionsSupported && !member.isOwner && !isMe}
-              canRemove={canManage && !member.isOwner && !isMe}
+              editable={manageable && permissionsSupported}
+              canRemove={manageable}
+              outranks={outranks}
               grantable={myPermissions}
               projectId={project.projectId}
               onChanged={onMemberChanged}

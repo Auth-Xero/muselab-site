@@ -488,6 +488,19 @@ function memberProject(user, id) {
   return project;
 }
 
+/** Like the server's requireManageable: a member who may do more than the caller is off limits. */
+function requireOutranks(project, user, targetId) {
+  const mine = permissionsOf(project, user);
+  const missing = (project.members.get(targetId) || []).find((p) => !mine.includes(p));
+  if (missing) {
+    throw new HttpError(403, {
+      error: "forbidden",
+      missing,
+      message: `You can only grant permissions you have yourself (you do not have '${missing}').`,
+    });
+  }
+}
+
 function requirePermission(project, user, permission) {
   if (!permissionsOf(project, user).includes(permission)) {
     throw new HttpError(403, {
@@ -732,14 +745,22 @@ route("GET", "/projects/get/:id/role", async ({ req, params }) => {
   return { role, projectId: project.projectId, userId: user.id, username: user.username, permissions: permissionsOf(project, user) };
 });
 
+/** ProjectCreateRequest / ProjectUpdateRequest: @Size(max = 32) on name. */
+function requireNameLength(name) {
+  if (name != null && String(name).length > 32) {
+    throw new HttpError(400, apiError("Bad Request", "name: Project name must be at most 32 characters"));
+  }
+}
+
 route("POST", "/projects/create", async ({ req, body }) => {
   const { user } = authUser(req);
   const { name, genre, ensemble, version = 3 } = json(body);
   if (!name || !String(name).trim()) throw new HttpError(400, apiError("Bad Request", "name: must not be blank"));
   if (version !== 3 && version !== 4) throw new HttpError(400, message("Project version must be 3 or 4"));
+  requireNameLength(name);
   const project = {
     projectId: nextProjectId++,
-    name: String(name).trim().slice(0, 64),
+    name: String(name).trim(),
     genre: genre || "Any",
     ensemble: ensemble || "Any",
     version,
@@ -757,7 +778,10 @@ route("POST", "/projects/update/:id", async ({ req, params, body }) => {
   const project = memberProject(user, params.id);
   requirePermission(project, user, "rename");
   const { name, genre, ensemble } = json(body);
-  if (name !== undefined) project.name = String(name).slice(0, 64);
+  if (name !== undefined) {
+    requireNameLength(name);
+    project.name = String(name);
+  }
   if (genre !== undefined) project.genre = String(genre);
   if (ensemble !== undefined) project.ensemble = String(ensemble);
   return projectJson(project, user);
@@ -796,6 +820,7 @@ route("POST", "/projects/:id/remove/user", async ({ req, params, body }) => {
   if (!project.members.has(target.id)) return null;
   if (project.ownerId === target.id) throw new HttpError(403, message("Cannot remove the project owner. Transfer ownership first."));
   requirePermission(project, user, "manage");
+  requireOutranks(project, user, target.id);
   project.members.delete(target.id);
   return { id: target.id, username: target.username };
 });
@@ -810,6 +835,7 @@ route("PUT", "/projects/:id/members/:userId/permissions", async ({ req, params, 
   if (targetId === user.id && project.ownerId !== user.id && !isStaff(user)) {
     throw new HttpError(403, apiError("forbidden", "You cannot change your own permissions."));
   }
+  requireOutranks(project, user, targetId);
   const wanted = validPermissions(json(body).permissions);
   if (!wanted) throw new HttpError(400, apiError("Bad Request", "permissions: must not be null"));
   const mine = permissionsOf(project, user);

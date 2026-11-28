@@ -16,7 +16,7 @@ Next.js 16 (pages router), React 19, Tailwind CSS 4. Deployed by Vercel from `ma
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Next.js dev server on http://localhost:3000 against the API in `NEXT_PUBLIC_API_BASE` (default: production) |
+| `npm run dev` | Next.js dev server on http://localhost:3000 against the API in `NEXT_PUBLIC_API_BASE` (default in development: the mock API on http://localhost:4010/api, which has to be running) |
 | `npm run dev:mock` | Starts the mock API **and** the dev server pointed at it. Use this for local work. |
 | `npm run mock-api` | Only the mock API (http://localhost:4010/api) |
 | `npm run lint` | ESLint (flat config in `eslint.config.mjs`, `eslint-config-next` incl. the React Compiler rules) |
@@ -26,11 +26,12 @@ Next.js 16 (pages router), React 19, Tailwind CSS 4. Deployed by Vercel from `ma
 
 | Variable | Default | Used for |
 |---|---|---|
-| `NEXT_PUBLIC_API_BASE` | `https://api.muselab.app/api` | Base URL of the API (inlined at build time). Every request goes through `utils/api.js`. |
+| `NEXT_PUBLIC_API_BASE` | `https://api.muselab.app/api` for production builds (`next build`, i.e. every Vercel deployment); `http://localhost:4010/api` (the mock) for `next dev` | Base URL of the API (inlined at build time). Every request goes through `utils/api.js`. |
 | `NEXT_PUBLIC_EMAILJS_SERVICE_ID`, `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID`, `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | none | The contact form (EmailJS). Without them the form says it is not set up. |
 
 Put local values in `.env.local` (ignored by git). Never point local development at the
-production API with real accounts; use the mock.
+production API with real accounts; use the mock. A development build that is pointed at
+production anyway warns about it in the browser console.
 
 ## Local development with the mock API
 

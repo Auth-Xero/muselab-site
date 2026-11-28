@@ -13,7 +13,7 @@ import useNow from "../../../hooks/useNow";
 import { apiDownload, apiRequest } from "../../../utils/api";
 import { setFlash } from "../../../utils/flash";
 import { formatBytes, formatDateTime, formatNumber, formatRelative } from "../../../utils/format";
-import { LOG_KINDS, expiresAt, knownRetentionDays, logListUrl } from "../../../utils/logs";
+import { LOG_KINDS, expiresAt, formatExpiry, knownRetentionDays, logListUrl } from "../../../utils/logs";
 import { showError } from "../../../utils/verify";
 
 function Meta({ meta, retentionDays, now }) {
@@ -43,7 +43,7 @@ function Meta({ meta, retentionDays, now }) {
       <div className={item}>
         <dt className={dt}>Deleted automatically</dt>
         <dd className={dd}>{expires ? formatDateTime(expires) : "—"}</dd>
-        <dd className="text-xs text-white/50">{expires && now ? formatRelative(expires, now) : ""}</dd>
+        <dd className="text-xs text-white/50">{formatExpiry(expires, now, { prefix: false })}</dd>
       </div>
       <div className={item}>
         <dt className={dt}>User</dt>

@@ -2,6 +2,10 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // `next dev` (Next.js 16) otherwise writes an AGENTS.md into the repository root whenever
+  // it runs under an AI coding agent. It is not part of this site; with this set, next dev
+  // also removes a generated copy that contains nothing but its own block.
+  agentRules: false,
   async redirects() {
     return [
       { source: "/admin", destination: "/admin/stats", permanent: false },

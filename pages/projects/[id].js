@@ -123,11 +123,12 @@ function OwnershipPanel({ project, members, session, isOwner, staff, onReload })
       } else if (action === "delete") {
         const data = await apiRequest(`/projects/delete/${project.projectId}`, { method: "DELETE" });
         setFlash("success", data?.message || "Project deleted.");
-        router.push("/projects");
+        // Replace: Back must not return to a project that is gone (or no longer ours).
+        router.replace("/projects");
       } else if (action === "leave") {
         const data = await apiRequest(`/projects/${project.projectId}/leave`, { method: "POST" });
         setFlash("success", data?.message || "You have left the project.");
-        router.push("/projects");
+        router.replace("/projects");
       }
     } catch (err) {
       showError(err.message);
@@ -136,7 +137,12 @@ function OwnershipPanel({ project, members, session, isOwner, staff, onReload })
   };
 
   return (
-    <Panel id="ownership" aria-labelledby="ownership-heading" className="scroll-mt-6">
+    <Panel
+      id="ownership"
+      aria-labelledby="ownership-heading"
+      tabIndex={-1}
+      className="scroll-mt-6 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-teal-400"
+    >
       <PanelHeader
         id="ownership-heading"
         title={isOwner || staff ? "Ownership" : "Leave project"}
@@ -261,13 +267,17 @@ export default function ProjectPage() {
   const loaded = Boolean(project && project.projectId);
 
   // Links like /projects/12#ownership (from the account deletion page) scroll there once
-  // the project has loaded.
+  // the project has loaded, and move the keyboard focus there too, so keyboard and screen
+  // reader users do not start again from the top of the page.
   useEffect(() => {
     if (!loaded || typeof window === "undefined") return;
     const hash = window.location.hash.slice(1);
     if (!hash) return;
     const target = document.getElementById(hash);
-    if (target) target.scrollIntoView({ block: "start" });
+    if (!target) return;
+    if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+    target.scrollIntoView({ block: "start" });
+    target.focus({ preventScroll: true });
   }, [loaded]);
 
   if (router.isReady && !id) {

@@ -121,19 +121,24 @@ function joinList(items) {
 /**
  * A short text for everything a member may do, e.g. "View and chat only", "Can edit, save
  * and invite members" or "View and chat; can change the title and details".
+ *
+ * Saving needs `edit` as well (a new version replaces everyone's score), so `save` without
+ * `edit` is never shown as saving: it only lets the member delete versions they uploaded.
  */
 export function accessSummary(list) {
   const perms = new Set(normalizePermissions(list));
+  const canEdit = perms.has("edit");
   const can = [];
-  if (perms.has("edit")) can.push("edit");
-  if (perms.has("save")) can.push("save");
+  if (canEdit) can.push("edit");
+  if (canEdit && perms.has("save")) can.push("save");
+  if (!canEdit && perms.has("save") && !perms.has("manage")) can.push("delete versions they uploaded");
   if (perms.has("rename")) can.push("change the title and details");
   if (perms.has("invite") && perms.has("manage")) can.push("invite and manage members");
   else if (perms.has("invite")) can.push("invite members");
   else if (perms.has("manage")) can.push("manage members");
   const base = perms.has("chat") ? "View and chat" : "View";
   if (can.length === 0) return `${base} only`;
-  if (!perms.has("edit") && !perms.has("save")) {
+  if (!canEdit) {
     // No score changes, but other rights (e.g. a member who may only change the title).
     return `${perms.has("chat") ? base : "View only"}; can ${joinList(can)}`;
   }

@@ -71,6 +71,8 @@ of being emailed. Environment variables of the mock: `MOCK_API_PORT` (4010),
 `MOCK_LATENCY_MS` (120, to see loading states), `MOCK_TOKEN_TTL_SECONDS` (86400; set it low to
 try session expiry), `MOCK_ACCOUNT_DELETION` (`404` or `401`: behave like an API server
 without the account deletion endpoints, to see the account page before they are deployed),
+`MOCK_PRESENCE` (`404` or `401`: the same for the project page's "In the session now" list, which
+is then left out without logging anyone out),
 `PORT` for the Next.js port in `dev:mock` (3000).
 
 ## How the code is organised

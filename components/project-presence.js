@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Badge, Panel, PanelHeader } from "./ui";
 import Spinner from "./spinner";
 import useApi from "../hooks/useApi";
@@ -14,8 +14,13 @@ const ACTIVITIES = {
   idle: { label: "Idle", tone: "slate" },
 };
 
-// API servers without the presence endpoint answer like this; then there is no panel.
-const NOT_AVAILABLE = new Set([404, 405, 501]);
+// How API servers without the presence endpoint answer: 404/405/501, or 401 from the older
+// production server, which refuses every unknown path as unauthenticated. Then there is no
+// panel (and no more requests); it is never treated as a lost session.
+const NOT_AVAILABLE = new Set([401, 404, 405, 501]);
+// Answers after which asking again every few seconds is pointless (the login expired, or the
+// user is no longer a member): the list stays as it was, with the note below it.
+const STOP_POLLING = new Set([401, 403]);
 
 /** "Measure 17 · Trumpet in B♭ 1" (the plugins send 0-based measure and staff indexes). */
 function position(entry) {
@@ -31,9 +36,20 @@ function position(entry) {
  * the score (GET /projects/{id}/presence), refreshed about every 10 seconds.
  */
 export default function ProjectPresence({ projectId, session }) {
-  const { data, error, loading, reload } = useApi(`/projects/${projectId}/presence`);
+  // The project page has just loaded the project with the same token, so a 401 before the
+  // first list means "no such endpoint", not "logged out" (keepSessionOn401).
+  const { data, error, loading, reload } = useApi(`/projects/${projectId}/presence`, {
+    keepSessionOn401: true,
+  });
+  // Sticky: a reload clears `error` while it runs, which must not bring the panel back.
+  const [unavailable, setUnavailable] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  if (!unavailable && error && !data && NOT_AVAILABLE.has(error.status)) setUnavailable(true);
+  if (!stopped && error && STOP_POLLING.has(error.status)) setStopped(true);
+  const polling = !unavailable && !stopped;
 
   useEffect(() => {
+    if (!polling) return undefined;
     let timer = null;
     const start = () => {
       if (!timer) timer = setInterval(reload, REFRESH_MS);
@@ -56,9 +72,9 @@ export default function ProjectPresence({ projectId, session }) {
       stop();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [reload]);
+  }, [reload, polling]);
 
-  if (!data && error && NOT_AVAILABLE.has(error.status)) return null;
+  if (unavailable) return null;
 
   const users = Array.isArray(data?.users) ? data.users : [];
   // Relative times against the server's clock, so a wrong clock here does not matter.

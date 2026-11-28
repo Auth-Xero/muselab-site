@@ -200,6 +200,17 @@ function OwnershipPanel({ project, members, session, isOwner, staff, onReload })
               You see these actions because you are {session && session.isAdmin ? "an administrator" : "a moderator"}.
             </p>
           )}
+          {staff && !isOwner && isMember && (
+            <div className="flex flex-col gap-3 pt-5 border-t border-slate-700/70">
+              <h3 className="font-black text-white">Leave project</h3>
+              <p className="text-sm text-white/60">
+                You lose access to the project. The versions you saved stay in it.
+              </p>
+              <Button variant="danger-outline" size="sm" className="self-start" onClick={() => setDialog("leave")}>
+                <FiLogOut aria-hidden="true" /> Leave project
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         isMember && (
@@ -226,7 +237,16 @@ function OwnershipPanel({ project, members, session, isOwner, staff, onReload })
         <p>
           <b className="text-teal-300">{selected?.username}</b> becomes the owner of{" "}
           <b>{project.name}</b> and gets every permission, including transferring and deleting the
-          project. You stay a member as Manager; the new owner decides your permissions from then on.
+          project.{" "}
+          {isOwner ? (
+            "You stay a member as Manager; the new owner decides your permissions from then on."
+          ) : (
+            <>
+              <b>{owner ? owner.username : "The current owner"}</b> stays a member as Manager; the new
+              owner decides their permissions from then on.
+              {selected && session && selected.id === session.userId ? "" : " Your own access does not change."}
+            </>
+          )}
         </p>
       </ConfirmDialog>
       <ConfirmDialog
@@ -416,7 +436,7 @@ export default function ProjectPage() {
           <ProjectFiles project={project} session={session} myPermissions={myPermissions} onReload={reload} />
         </div>
         <div className="lg:col-span-2 flex flex-col gap-6">
-          <ProjectPresence projectId={project.projectId} session={session} />
+          <ProjectPresence key={project.projectId} projectId={project.projectId} session={session} />
           <ProjectMembers
             project={project}
             members={members}

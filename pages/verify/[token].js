@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/router";
 import Layout from "../../components/layout";
 import Button from "../../components/button";
 import Spinner from "../../components/spinner";
 import { apiRequest } from "../../utils/api";
+
+const LINK = "text-teal-400 hover:text-teal-300 underline duration-300 ease-in-out";
 
 export default function Verify() {
   const router = useRouter();
@@ -48,8 +51,13 @@ export default function Verify() {
             <>
               {result.status === 404 && (
                 <p className="text-white/70 mb-6 max-w-md mx-auto">
-                  Verification links work for 7 days. Log in with your username and password to get
-                  a new one.
+                  Verification links work for 7 days. For a new account, log in with your username
+                  and password to get a new one. To change your email address, request the change
+                  again on your{" "}
+                  <Link href="/account" className={LINK}>
+                    account page
+                  </Link>
+                  .
                 </p>
               )}
               <Button href="/login" variant="secondary">

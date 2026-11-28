@@ -11,7 +11,8 @@
 // MOCK_TOKEN_TTL_SECONDS (default 86400), MOCK_SITE_URL (for links printed to the console,
 // default http://localhost:3000), MOCK_ACCOUNT_DELETION ("404" or "401": act like an API
 // server without the account deletion endpoints; 401 is what the older production server
-// answers for unknown paths).
+// answers for unknown paths), MOCK_PRESENCE ("404" or "401": the same for the project page's
+// "In the session now" list).
 import http from "node:http";
 import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -23,6 +24,7 @@ const TOKEN_TTL = Number(process.env.MOCK_TOKEN_TTL_SECONDS ?? 86400);
 const SITE_URL = process.env.MOCK_SITE_URL || "http://localhost:3000";
 const RETENTION_DAYS = 30;
 const ACCOUNT_DELETION = process.env.MOCK_ACCOUNT_DELETION || "on";
+const PRESENCE_ENDPOINT = process.env.MOCK_PRESENCE || "on";
 const MAX_LOG_LINES = 20000;
 
 const PERMISSIONS = ["view", "chat", "edit", "save", "rename", "invite", "manage"];
@@ -946,6 +948,13 @@ const PRESENCE = {
 
 route("GET", "/projects/:id/presence", async ({ req, params }) => {
   const { user } = authUser(req);
+  // MOCK_PRESENCE=404|401: answer like a server that does not have this endpoint.
+  if (PRESENCE_ENDPOINT === "401") {
+    throw new HttpError(401, apiError("Unauthorized", "Full authentication is required to access this resource"));
+  }
+  if (PRESENCE_ENDPOINT === "404") {
+    throw new HttpError(404, apiError("Not Found", `No static resource api/projects/${params.id}/presence.`));
+  }
   const project = projectById(params.id);
   if (!project || (!project.members.has(user.id) && !isStaff(user))) {
     throw new HttpError(403, message("You are not a member of this project."));

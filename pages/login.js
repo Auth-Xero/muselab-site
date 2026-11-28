@@ -1,131 +1,157 @@
 import React, { useState } from "react";
-import Head from "next/head";
-import Nav from "../components/nav";
 import Link from "next/link";
-import { showError } from "../utils/verify";
-import { ToastContainer } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { useRouter } from "next/router";
+import Layout from "../components/layout";
+import AuthCard, { safeNext } from "../components/authcard";
+import Button from "../components/button";
+import { TextField } from "../components/forms";
+import { Notice } from "../components/ui";
+import { apiRequest } from "../utils/api";
+import { saveSession, useSession } from "../utils/session";
+import { showSuccess, validateEmail } from "../utils/verify";
+
+const LINK = "text-teal-400 hover:text-teal-300 underline duration-300 ease-in-out";
 
 export default function Login() {
+  const router = useRouter();
+  const session = useSession();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [unverified, setUnverified] = useState(false);
+  const [email, setEmail] = useState("");
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendMessage, setResendMessage] = useState(null);
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    if (!username) {
-      showError("Username cannot be empty");
-      return false;
+    if (!username.trim() || !password) {
+      setError("Enter your username and password.");
+      return;
     }
-    if (!password) {
-      showError("Password cannot be empty");
-      return false;
-    }
-    fetch("https://api.muselab.app/api/auth/login", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        username,
-        password,
-      }),
-    })
-      .then((response) => {
-        const ok = response.ok;
-        response
-          .json()
-          .then((data) => {
-            if (!ok) {
-              throw new Error(
-                data.status === 401
-                  ? "Incorrect username or password."
-                  : data.message
-              );
-            }
-            localStorage.setItem("accessToken", data.accessToken);
-            localStorage.setItem("userId", data.id);
-            localStorage.setItem("username", data.username);
-            localStorage.setItem("email", data.email);
-            localStorage.setItem("isLoggedIn", true);
-            window.location.href = "/projects";
-          })
-          .catch((error) => {
-            showError(error.message);
-          });
-      })
-      .catch((error) => {
-        showError(error.message);
+    setBusy(true);
+    setError(null);
+    setUnverified(false);
+    try {
+      const data = await apiRequest("/auth/login", {
+        method: "POST",
+        body: { username: username.trim(), password },
+        auth: false,
       });
+      saveSession(data);
+      router.replace(safeNext(router.query.next) || "/projects");
+    } catch (err) {
+      setBusy(false);
+      if (err.status === 401) {
+        setError("Incorrect username or password.");
+      } else {
+        setError(err.message);
+        setUnverified(err.status === 403);
+      }
+    }
+  };
+
+  const resend = async (e) => {
+    e.preventDefault();
+    const invalid = validateEmail(email);
+    if (invalid) {
+      setResendMessage({ tone: "error", text: invalid });
+      return;
+    }
+    setResendBusy(true);
+    try {
+      const data = await apiRequest("/auth/resend_verification", {
+        method: "POST",
+        body: { email: email.trim() },
+        auth: false,
+      });
+      setResendMessage({ tone: "success", text: data?.message || "Verification email sent." });
+      showSuccess("Verification email sent.");
+    } catch (err) {
+      setResendMessage({ tone: "error", text: err.message });
+    } finally {
+      setResendBusy(false);
+    }
   };
 
   return (
-    <div className="w-screen h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
-      <Head>
-        <title>MuseLab Login</title>
-        <meta
-          name="description"
-          content="A free plugin for MuseScore 3 enabling real-time collaboration with
-          other users."
-        />
-        <link rel="icon" href="/favicon.ico" />
-      </Head>
-      <Nav />
-      <ToastContainer />
-      <main className="w-screen h-screen flex flex-col items-center justify-center bg-[url('/assets/background.png')] bg-no-repeat bg-cover px-10 md:px-20 lg:px-32">
-        <form
-          className="flex flex-col items-center justify-evenly p-8 lg:p-10 min-w-[30vw] min-h-[60vh] rounded-lg ring-1 backdrop-blur-sm ring-slate-600 bg-blue-950/30"
-          onSubmit={onSubmit}
-        >
-          <h1 className="text-3xl lg:text-4xl font-black text-white mb-10 mt-2">
-            Log in
-          </h1>
-          <input
-            type="text"
-            placeholder="Username"
-            className="w-full h-12 px-4 py-2 mb-6 text-sm sm:text-base lg:text-lg ring-1 backdrop-blur-sm ring-slate-600 bg-slate-700/40 rounded-lg text-white placeholder:text-slate-400 font-regular focus:outline-none hover:bg-slate-600/60 focus:bg-slate-600/60 duration-300 ease-in-out"
-            onChange={(e) => setUsername(e.target.value)}
+    <Layout title="Log in" center>
+      <AuthCard title="Log in">
+        {session && (
+          <Notice tone="info" className="mb-5">
+            <p>
+              You are logged in as <b>{session.username}</b>.{" "}
+              <Link href="/projects" className={LINK}>
+                Go to your projects
+              </Link>
+            </p>
+          </Notice>
+        )}
+        <form className="flex flex-col gap-5" onSubmit={onSubmit} noValidate>
+          <TextField
+            label="Username"
+            name="username"
+            autoComplete="username"
             value={username}
-            required={true}
+            onChange={(e) => setUsername(e.target.value)}
+            required
           />
-          <input
+          <TextField
+            label="Password"
+            name="password"
             type="password"
-            placeholder="Password"
-            className="w-full h-12 px-4 py-2 mb-6 text-sm sm:text-base lg:text-lg ring-1 backdrop-blur-sm ring-slate-600 bg-slate-700/40 rounded-lg text-white placeholder:text-slate-400 font-regular focus:outline-none hover:bg-slate-600/60 focus:bg-slate-600/60 duration-300 ease-in-out"
-            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
             value={password}
-            required={true}
+            onChange={(e) => setPassword(e.target.value)}
+            required
           />
-          <button
-            type="submit"
-            className="w-full h-12 px-4 py-2 mt-5 text-sm sm:text-base lg:text-lg font-black ring-1 backdrop-blur-sm ring-teal-500/90 bg-teal-500/90 rounded-lg text-white font-regular focus:outline-none hover:bg-teal-700/90 duration-300 ease-in-out"
-          >
+          {error && (
+            <Notice tone="error" role="alert">
+              <p>{error}</p>
+            </Notice>
+          )}
+          <Button type="submit" loading={busy} className="w-full mt-1">
             Log in
-          </button>
-          <p className="text-white/50 text-center font-medium text-sm lg:text-base mt-7">
-            Forgot password?{" "}
-            <Link
-              href="/forgot"
-              className="text-teal-500 hover:text-teal-600 duration-300 ease-in-out underline"
-            >
-              Reset password
-            </Link>
-          </p>
-          <p className="text-white/50 text-center font-medium text-sm lg:text-base mt-2">
-            Need an account?{" "}
-            <Link
-              href="/signup"
-              className="text-teal-500 hover:text-teal-600 duration-300 ease-in-out underline"
-            >
-              Sign up here
-            </Link>
-          </p>
+          </Button>
         </form>
-      </main>
-      <footer className="w-screen h-20 fixed bottom-0 flex flex-row justify-center items-center bg-transparent">
-        <p className="text-white/20 font-medium text-sm">
-          Not affiliated with MuseScore.
+
+        {unverified && (
+          <form onSubmit={resend} className="flex flex-col gap-3 mt-6 pt-6 border-t border-slate-700">
+            <p className="text-sm text-white/70">
+              Did not get the verification email? Enter your email address to get a new link.
+            </p>
+            <TextField
+              label="Email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            {resendMessage && (
+              <Notice tone={resendMessage.tone} role="status">
+                <p>{resendMessage.text}</p>
+              </Notice>
+            )}
+            <Button type="submit" variant="secondary" loading={resendBusy}>
+              Send verification email
+            </Button>
+          </form>
+        )}
+
+        <p className="text-white/60 text-center font-medium text-sm lg:text-base mt-7">
+          Forgot your password?{" "}
+          <Link href="/forgot" className={LINK}>
+            Reset password
+          </Link>
         </p>
-      </footer>
-    </div>
+        <p className="text-white/60 text-center font-medium text-sm lg:text-base mt-2">
+          Need an account?{" "}
+          <Link href="/signup" className={LINK}>
+            Sign up here
+          </Link>
+        </p>
+      </AuthCard>
+    </Layout>
   );
 }

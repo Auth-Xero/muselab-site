@@ -23,6 +23,11 @@ const SIZES = {
 /**
  * Button or link in the site's style. `href` makes it a link (internal paths use next/link;
  * `external` opens a new tab). `type` is the HTML button type; `variant` the look.
+ *
+ * `disabled` disables the button natively. `softDisabled` and `loading` only make it inert
+ * (aria-disabled, clicks and form submission are ignored) but keep it focusable, for buttons
+ * that become unavailable while they have the keyboard focus (a natively disabled button
+ * drops the focus to <body>).
  */
 export default function Button({
   children,
@@ -34,6 +39,7 @@ export default function Button({
   variant = "primary",
   size = "md",
   disabled = false,
+  softDisabled = false,
   loading = false,
   className = "",
   ...rest
@@ -67,11 +73,14 @@ export default function Button({
     );
   }
 
+  const inert = !disabled && (loading || softDisabled);
   return (
     <button
       type={type}
-      onClick={onClick}
-      disabled={disabled || loading}
+      // preventDefault also stops a submit button from submitting its form (Enter in a field).
+      onClick={inert ? (e) => e.preventDefault() : onClick}
+      disabled={disabled}
+      aria-disabled={inert || undefined}
       aria-busy={loading || undefined}
       className={classes}
       {...rest}

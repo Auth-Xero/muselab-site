@@ -5,8 +5,9 @@ import Button from "./button";
 /**
  * A modal dialog on the native <dialog> element: focus stays inside while it is open,
  * Escape and a click on the backdrop close it, and focus returns to the opener.
+ * `describedBy` names the element that explains the dialog when it is not `description`.
  */
-export default function Modal({ open, onClose, title, description, children, size = "max-w-lg" }) {
+export default function Modal({ open, onClose, title, description, describedBy, children, size = "max-w-lg" }) {
   const ref = useRef(null);
   const id = useId();
 
@@ -26,7 +27,7 @@ export default function Modal({ open, onClose, title, description, children, siz
     <dialog
       ref={ref}
       aria-labelledby={`${id}-title`}
-      aria-describedby={description ? `${id}-desc` : undefined}
+      aria-describedby={describedBy || (description ? `${id}-desc` : undefined)}
       onCancel={(e) => {
         e.preventDefault();
         if (onClose) onClose();
@@ -63,7 +64,10 @@ export default function Modal({ open, onClose, title, description, children, siz
   );
 }
 
-/** A yes/no dialog for an action that cannot be undone. */
+/**
+ * A yes/no dialog for an action that cannot be undone. The body (what will happen) is the
+ * dialog's description, and focus starts on Cancel, the safe choice.
+ */
 export function ConfirmDialog({
   open,
   onClose,
@@ -74,11 +78,14 @@ export function ConfirmDialog({
   danger = true,
   busy = false,
 }) {
+  const bodyId = useId();
   return (
-    <Modal open={open} onClose={busy ? undefined : onClose} title={title}>
-      <div className="text-white/80 flex flex-col gap-2">{children}</div>
+    <Modal open={open} onClose={busy ? undefined : onClose} title={title} describedBy={bodyId}>
+      <div id={bodyId} className="text-white/80 flex flex-col gap-2">
+        {children}
+      </div>
       <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 mt-2">
-        <Button variant="ghost" onClick={onClose} disabled={busy}>
+        <Button variant="ghost" onClick={onClose} softDisabled={busy} data-autofocus>
           Cancel
         </Button>
         <Button variant={danger ? "danger" : "primary"} onClick={onConfirm} loading={busy}>

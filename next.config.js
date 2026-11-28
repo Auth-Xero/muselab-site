@@ -1,12 +1,14 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  swcMinify: true,
-  webpack5: true,
-  webpack: (config) => {
-    config.resolve.fallback = { fs: false };
-
-    return config;
+  poweredByHeader: false,
+  async redirects() {
+    return [
+      { source: "/admin", destination: "/admin/stats", permanent: false },
+      // The plugin upload page was replaced by the read-only release status page:
+      // plugins are deployed from git by Jenkins now.
+      { source: "/admin/plugin", destination: "/admin/release", permanent: false },
+    ];
   },
 };
 

@@ -1,46 +1,88 @@
-@import url("https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,wght@0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;0,1000;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900;1,1000&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,opsz,wght@0,6..12,200..1000;1,6..12,200..1000&display=swap");
+@import "tailwindcss";
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@theme {
+  --font-sans: "Nunito Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  /* The site's slightly translucent white (was the Tailwind 3 theme override). */
+  --color-white: #f4f7ffe1;
+  /* Soft glow used on hover by cards. */
+  --shadow-sm: 0 0 25px 0 rgba(92, 108, 150, 0.6);
+  --animate-bar: bar 1s ease-in-out infinite;
 
-html,
-body {
-  padding: 0;
-  margin: 0;
-  font-family: "Nunito Sans", sans-serif;
-  background: #090e20;
+  @keyframes bar {
+    0%,
+    100% {
+      transform: scaleY(0.4);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
 }
 
-a {
+@layer base {
+  html,
+  body {
+    background: #090e20;
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: var(--font-sans);
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* Tailwind 4 no longer gives buttons a pointer cursor. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary {
+    cursor: pointer;
+  }
+
+  option {
+    background-color: #0f1a33;
+    color: #d3d4e4;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+    background: none;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #7a8db6c6;
+    border-radius: 10px;
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: #05061d;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Highlighted search matches in the admin log viewer. */
+mark {
+  background-color: rgb(250 204 21 / 0.35);
   color: inherit;
-  text-decoration: none;
+  border-radius: 2px;
 }
 
-* {
-  box-sizing: border-box;
-}
-
-option {
-  font-family: "Nunito Sans", sans-serif;
-  background-color: #192a4f9b;
-  color: #d3d4e4;
-}
-
-::-webkit-scrollbar {
-  width: 5px;
-  height: 0px;
-  background: none;
-  padding-right: 2px;
-  position: absolute;
-  right: 10px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #7a8db6c6;
-  border-radius: 10px;
-}
-
-::-webkit-scrollbar-corner {
-  background: #05061d;
+mark[data-current="true"] {
+  background-color: rgb(250 204 21 / 0.85);
+  color: #0b1020;
 }

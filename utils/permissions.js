@@ -109,19 +109,35 @@ export function canGrantAll(mine, wanted) {
   return wanted.every((key) => have.has(key));
 }
 
-/** A short text for what a member may do, e.g. "View only" or "Can edit and save". */
+/** "a", "a and b", "a, b and c" ("a, b and c, and d" when an item contains "and" itself). */
+function joinList(items) {
+  if (items.length <= 1) return items.join("");
+  const last = items[items.length - 1];
+  const rest = items.slice(0, -1).join(", ");
+  const glue = items.length > 2 && items.some((item) => item.includes(" and ")) ? ", and " : " and ";
+  return rest + glue + last;
+}
+
+/**
+ * A short text for everything a member may do, e.g. "View and chat only", "Can edit, save
+ * and invite members" or "View and chat; can change the title and details".
+ */
 export function accessSummary(list) {
   const perms = new Set(normalizePermissions(list));
+  const can = [];
+  if (perms.has("edit")) can.push("edit");
+  if (perms.has("save")) can.push("save");
+  if (perms.has("rename")) can.push("change the title and details");
+  if (perms.has("invite") && perms.has("manage")) can.push("invite and manage members");
+  else if (perms.has("invite")) can.push("invite members");
+  else if (perms.has("manage")) can.push("manage members");
+  const base = perms.has("chat") ? "View and chat" : "View";
+  if (can.length === 0) return `${base} only`;
   if (!perms.has("edit") && !perms.has("save")) {
-    return perms.has("chat") ? "View and chat only" : "View only";
+    // No score changes, but other rights (e.g. a member who may only change the title).
+    return `${perms.has("chat") ? base : "View only"}; can ${joinList(can)}`;
   }
-  const parts = [];
-  if (perms.has("edit")) parts.push("edit");
-  if (perms.has("save")) parts.push("save");
-  if (perms.has("rename")) parts.push("rename");
-  if (perms.has("invite")) parts.push("invite");
-  if (perms.has("manage")) parts.push("manage members");
-  return "Can " + parts.join(", ").replace(/, ([^,]*)$/, " and $1");
+  return `Can ${joinList(can)}`;
 }
 
 const LEGACY_MEMBER = ["view", "chat", "edit", "save", "invite"];

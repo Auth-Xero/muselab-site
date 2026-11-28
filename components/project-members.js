@@ -33,6 +33,7 @@ function AddMemberForm({ projectId, grantable, permissionsSupported, onAdded }) 
   const [customize, setCustomize] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const summaryId = useId();
   const preset = presetFor(permissions);
 
   const onSubmit = async (e) => {
@@ -85,9 +86,10 @@ function AddMemberForm({ projectId, grantable, permissionsSupported, onAdded }) 
             label="Access"
             value={preset}
             grantable={grantable}
+            describedBy={summaryId}
             onChange={(key) => setPermissions(presetPermissions(key))}
           />
-          <p className="text-xs text-white/60 -mt-2">
+          <p id={summaryId} className="text-xs text-white/60 -mt-2">
             {preset === "custom"
               ? accessSummary(permissions)
               : PRESETS.find((p) => p.key === preset)?.summary}

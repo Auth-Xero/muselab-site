@@ -43,7 +43,9 @@ function Meta({ meta, retentionDays, now }) {
       <div className={item}>
         <dt className={dt}>Deleted automatically</dt>
         <dd className={dd}>{expires ? formatDateTime(expires) : "—"}</dd>
-        <dd className="text-xs text-white/50">{formatExpiry(expires, now, { prefix: false })}</dd>
+        <dd className={`text-xs ${expires && now && expires <= now ? "text-amber-200/80" : "text-white/50"}`}>
+          {formatExpiry(expires, now, { prefix: false })}
+        </dd>
       </div>
       <div className={item}>
         <dt className={dt}>User</dt>

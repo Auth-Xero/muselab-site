@@ -212,13 +212,13 @@ function Issues({ item }) {
     <span className="flex flex-wrap gap-1.5">
       {item.errorCount > 0 && (
         <Badge tone="rose" title={plural(item.errorCount, "error line")}>
-          {formatNumber(item.errorCount)} <span className="sr-only">errors</span>
+          {formatNumber(item.errorCount)} <span className="sr-only">{item.errorCount === 1 ? "error" : "errors"}</span>
           <span aria-hidden="true">err</span>
         </Badge>
       )}
       {item.warningCount > 0 && (
         <Badge tone="amber" title={plural(item.warningCount, "warning line")}>
-          {formatNumber(item.warningCount)} <span className="sr-only">warnings</span>
+          {formatNumber(item.warningCount)} <span className="sr-only">{item.warningCount === 1 ? "warning" : "warnings"}</span>
           <span aria-hidden="true">warn</span>
         </Badge>
       )}

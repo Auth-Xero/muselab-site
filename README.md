@@ -1,34 +1,90 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# MuseLab website
 
-## Getting Started
+The website of [MuseLab](https://muselab.app), the real-time collaboration plugin for
+MuseScore: downloads, accounts, projects (members, permissions, versions) and the admin panel.
 
-First, run the development server:
+Next.js 16 (pages router), React 19, Tailwind CSS 4. Deployed by Vercel from `main`.
+
+## Requirements
+
+- Node.js 20.9 or newer (Next.js 16 needs it; `engines` in `package.json` says so for Vercel).
+- npm. The repository has one lockfile, `package-lock.json`; Vercel picks the package manager
+  from the lockfile, so please do not add a `yarn.lock` or `pnpm-lock.yaml` next to it
+  (with two lockfiles the one Vercel uses drifts from the one you update).
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Next.js dev server on http://localhost:3000 against the API in `NEXT_PUBLIC_API_BASE` (default: production) |
+| `npm run dev:mock` | Starts the mock API **and** the dev server pointed at it. Use this for local work. |
+| `npm run mock-api` | Only the mock API (http://localhost:4010/api) |
+| `npm run lint` | ESLint (flat config in `eslint.config.mjs`, `eslint-config-next` incl. the React Compiler rules) |
+| `npm run build` / `npm start` | Production build / serve it |
+
+## Configuration
+
+| Variable | Default | Used for |
+|---|---|---|
+| `NEXT_PUBLIC_API_BASE` | `https://api.muselab.app/api` | Base URL of the API (inlined at build time). Every request goes through `utils/api.js`. |
+| `NEXT_PUBLIC_EMAILJS_SERVICE_ID`, `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID`, `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | none | The contact form (EmailJS). Without them the form says it is not set up. |
+
+Put local values in `.env.local` (ignored by git). Never point local development at the
+production API with real accounts; use the mock.
+
+## Local development with the mock API
 
 ```bash
-npm run dev
-# or
-yarn dev
+npm install
+npm run dev:mock
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. `scripts/mock-api.mjs` (plain Node, no dependencies) implements
+every endpoint the site calls, including the admin/account contract (`docs/admin-api.md` in the
+API repository) and per-member project permissions (`docs/project-permissions.md`). All data
+is made up and lives in memory: restarting resets it.
 
-You can start editing the page by modifying `pages/index.js`. The page auto-updates as you edit the file.
+Every mock account uses the password **`muselab-demo1`**:
 
-[API routes](https://nextjs.org/docs/api-routes/introduction) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.js`.
+| Account | Shows |
+|---|---|
+| `demo_admin` | Administrator: admin pages (stats, logs, release). Account deletion is refused because it is the only admin (`last_admin`). |
+| `alice` | Owns *Band Show* (shared, so account deletion is blocked) and *Sketches* (solo, would be deleted with the account). Can manage members of *Band Show*. |
+| `bob` | Editor in *Band Show*, owner of *String Quartet No. 1* (shared). |
+| `carol` | Viewer (read only) in *Band Show*, owner of *Jazz Combo* (shared). |
+| `dave` | Manager in *Band Show*; owns only a solo project, so his account can be deleted. |
+| `erin` | Viewer in *String Quartet No. 1* and a custom member (view, chat, rename) in *Jazz Combo*; owns nothing. |
+| `grace` | Collaborator in *Jazz Combo*. |
+| `frank` | Not verified: login answers 403 and offers to resend the verification email. |
 
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/api-routes/introduction) instead of React pages.
+Sign-up, password reset and email verification links are printed to the mock's console instead
+of being emailed. Environment variables of the mock: `MOCK_API_PORT` (4010),
+`MOCK_LATENCY_MS` (120, to see loading states), `MOCK_TOKEN_TTL_SECONDS` (86400; set it low to
+try session expiry), `PORT` for the Next.js port in `dev:mock` (3000).
 
-## Learn More
+## How the code is organised
 
-To learn more about Next.js, take a look at the following resources:
+- `utils/api.js`: the only place that calls the API. One base URL, `Authorization` only when
+  there is a token (never `Bearer null`), errors as `ApiError` with the server's text (handles
+  `{message}`, `{error, message}`, `{error: "<code>"}` and plain-text bodies), and a refused
+  token (401) logs out and opens the login page.
+- `utils/session.js`: the logged-in user in `localStorage` (same keys as before, so existing
+  logins survive) with a `useSession()` hook; `hooks/useRequireLogin.js` and
+  `hooks/useAdminAuth.js` guard pages (the admin check asks the API for the roles).
+- `hooks/useApi.js`: load-and-refresh for GET requests.
+- `utils/permissions.js`: permission keys, presets (Viewer, Editor, Collaborator, Manager) and
+  helpers; works with API servers that do not send permissions yet (owner = everything,
+  other members = what they could do before).
+- `components/`: layout, navigation, form fields, dialogs (native `<dialog>`), panels, and the
+  pieces of the project page, account deletion, stats and the log viewer.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Deploying
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
+Vercel installs with npm (it finds `package-lock.json`) and runs `npm run build` for `main`. Set `NEXT_PUBLIC_API_BASE` in the
+Vercel project only if the API is not at the default address. Linting is no longer part of
+`next build` (Next.js 16 removed `next lint`); run `npm run lint` before pushing.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+Note: `eslint-plugin-react`, `eslint-plugin-import` and `eslint-plugin-jsx-a11y` (pulled in by
+`eslint-config-next`) still declare ESLint 9 as their peer, so npm prints "overriding peer
+dependency" warnings with ESLint 10. They are harmless; `eslint-config-next` 16.4 supports
+ESLint 10.

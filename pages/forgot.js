@@ -1,89 +1,73 @@
 import React, { useState } from "react";
-import Head from "next/head";
-import Nav from "../components/nav";
 import Link from "next/link";
-import { ToastContainer } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
-import { verifyEmail, showError, showSuccess } from "../utils/verify";
+import Layout from "../components/layout";
+import AuthCard from "../components/authcard";
+import Button from "../components/button";
+import { TextField } from "../components/forms";
+import { Notice } from "../components/ui";
+import { apiRequest } from "../utils/api";
+import { validateEmail } from "../utils/verify";
+
+const LINK = "text-teal-400 hover:text-teal-300 underline duration-300 ease-in-out";
 
 export default function Forgot() {
   const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
 
   const onSubmit = async (e) => {
     e.preventDefault();
-
-    if (verifyEmail(email)) {
-      fetch("https://api.muselab.app/api/auth/forgot_password", {
+    const invalid = validateEmail(email);
+    if (invalid) {
+      setResult({ tone: "error", text: invalid });
+      return;
+    }
+    setBusy(true);
+    try {
+      const data = await apiRequest("/auth/forgot_password", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email }),
-      })
-        .then((response) =>
-          response.json().then((data) => {
-            showSuccess("Reset link sent successfully!");
-          })
-        )
-        .catch((error) => showError(error.message));
+        body: { email: email.trim() },
+        auth: false,
+      });
+      setResult({ tone: "success", text: data?.message || "We have sent a reset link to your email." });
+    } catch (err) {
+      setResult({ tone: "error", text: err.message });
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="w-screen h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
-      <Head>
-        <title>MuseLab</title>
-        <meta
-          name="description"
-          content="A free plugin for MuseScore 3 enabling real-time collaboration with
-          other users."
-        />
-        <link rel="icon" href="/favicon.ico" />
-      </Head>
-      <Nav />
-      <ToastContainer />
-      <main className="w-screen h-screen flex flex-col items-center justify-center bg-[url('/assets/background.png')] bg-no-repeat bg-cover px-60">
-        <form
-          className="flex flex-col items-center justify-around p-10 min-w-[30vw] min-h-[30vh] rounded-lg ring-1 backdrop-blur-sm ring-slate-600 bg-blue-950/30"
-          onSubmit={onSubmit}
-        >
-          <h1 className="text-4xl font-black text-white mb-4 mt-2">
-            Password recovery
-          </h1>
-          <p className="text-white/50 font-medium text-base mb-10">
-            Enter your email address below and we&apos;ll send you a link to
-            reset your password.
-          </p>
-          <input
-            type="text"
-            placeholder="Enter your email"
-            className="w-full h-12 px-4 py-2 mb-6 text-lg ring-1 backdrop-blur-sm ring-slate-600 bg-slate-700/40 rounded-lg text-white placeholder:text-slate-400 font-regular focus:outline-none hover:bg-slate-600/60 focus:bg-slate-600/60 duration-300 ease-in-out"
-            onChange={(e) => setEmail(e.target.value)}
+    <Layout title="Password recovery" center>
+      <AuthCard
+        title="Password recovery"
+        description="Enter your email address and we'll send you a link to reset your password."
+      >
+        <form className="flex flex-col gap-5" onSubmit={onSubmit} noValidate>
+          <TextField
+            label="Email"
+            type="email"
+            autoComplete="email"
             value={email}
-            required={true}
+            onChange={(e) => setEmail(e.target.value)}
+            required
           />
-          <button
-            type="submit"
-            className="w-full h-12 px-4 py-2 mt-5 text-lg font-black ring-1 backdrop-blur-sm ring-teal-500/90 bg-teal-500/90 rounded-lg text-white font-regular focus:outline-none hover:bg-teal-700/90 duration-300 ease-in-out"
-          >
+          {result && (
+            <Notice tone={result.tone} role={result.tone === "error" ? "alert" : "status"}>
+              <p>{result.text}</p>
+            </Notice>
+          )}
+          <Button type="submit" loading={busy} className="w-full">
             Send reset link
-          </button>
-          <p className="text-white/50 font-medium text-base mt-7">
-            Back to{" "}
-            <Link
-              href="/login"
-              className="text-teal-500 hover:text-teal-600 duration-300 ease-in-out underline"
-            >
-              login
-            </Link>
-          </p>
+          </Button>
         </form>
-      </main>
-      <footer className="w-screen h-32 fixed bottom-0 flex flex-row justify-center items-center bg-transparent">
-        <p className="text-white/20 font-medium text-sm">
-          Not affiliated with MuseScore.
+        <p className="text-white/60 text-center font-medium mt-7">
+          Back to{" "}
+          <Link href="/login" className={LINK}>
+            login
+          </Link>
         </p>
-      </footer>
-    </div>
+      </AuthCard>
+    </Layout>
   );
 }

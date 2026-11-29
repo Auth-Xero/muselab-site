@@ -1,13 +1,29 @@
 import React from "react";
-import { ScaleLoader } from "react-spinners";
 
-export default function Spinner() {
+/** The site's bar loader (was react-spinners' ScaleLoader). */
+export default function Spinner({ label = "Loading…", size = "md", showLabel = false }) {
+  const bar = size === "sm" ? "h-3 w-0.5" : "h-8 w-1";
   return (
-    <div className="w-screen h-screen flex flex-col items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
-      <ScaleLoader color="#4FD1C5" />
-      <h1 className="text-4xl font-black text-white mt-7 text-center">
-        Loading...
-      </h1>
+    <span role="status" className="inline-flex items-center gap-3">
+      <span className="inline-flex items-center gap-1" aria-hidden="true">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <span
+            key={i}
+            className={`${bar} rounded-full bg-teal-300 animate-bar`}
+            style={{ animationDelay: `${i * 0.1}s` }}
+          />
+        ))}
+      </span>
+      <span className={showLabel ? "text-white/70 font-bold" : "sr-only"}>{label}</span>
+    </span>
+  );
+}
+
+/** A centered loader for a page or a panel that is still loading. */
+export function PageSpinner({ label = "Loading…" }) {
+  return (
+    <div className="w-full min-h-[40vh] flex flex-col items-center justify-center">
+      <Spinner label={label} showLabel />
     </div>
   );
 }

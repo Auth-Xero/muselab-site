@@ -1,35 +1,68 @@
 import "../styles/globals.css";
-import { useEffect, useState } from "react";
-import Spinner from "../components/spinner";
-import { ToastContainer } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
-import { showError } from "../utils/verify";
-import parseJwt from "../utils/parse";
+import { useEffect } from "react";
+import { useRouter } from "next/router";
+import { ToastContainer, toast } from "react-toastify";
+import { clearSession, getToken, tokenExpiry } from "../utils/session";
+import { takeFlash } from "../utils/flash";
 
-function MyApp({ Component, pageProps }) {
-  const [loading, setLoading] = useState(true);
+const TOAST_STYLE = {
+  fontFamily: "Nunito Sans, sans-serif",
+  background: "#1F2937",
+  color: "#F9FAFB",
+};
 
+function showFlash() {
+  const flash = takeFlash();
+  if (!flash) return;
+  const show = toast[flash.type] || toast.info;
+  show(flash.message);
+}
+
+export default function MuseLabApp({ Component, pageProps }) {
+  const router = useRouter();
+
+  // Messages handed over by the previous page (e.g. after deleting the account).
   useEffect(() => {
-    const token = localStorage.getItem("accessToken");
-    const parsedToken = parseJwt(token);
-    if (parsedToken) {
-      if (parsedToken.exp * 1000 < Date.now()) {
-        showError("Your session has expired. Please log in again.");
-        localStorage.clear();
+    showFlash();
+    router.events.on("routeChangeComplete", showFlash);
+    return () => router.events.off("routeChangeComplete", showFlash);
+  }, [router.events]);
+
+  // Forget a token as soon as it expires, instead of failing the next request.
+  useEffect(() => {
+    let timer = null;
+    const check = () => {
+      if (timer) clearTimeout(timer);
+      const expiry = tokenExpiry(getToken());
+      if (!expiry) return;
+      const left = expiry - Date.now();
+      if (left <= 0) {
+        clearSession();
+        toast.error("Your session has expired. Please log in again.");
+        return;
       }
-    }
-    setLoading(false);
+      // setTimeout cannot wait longer than ~24.8 days.
+      timer = setTimeout(check, Math.min(left + 500, 2 ** 31 - 1));
+    };
+    check();
+    window.addEventListener("muselab:session", check);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("muselab:session", check);
+    };
   }, []);
 
   return (
     <>
-      {loading ? <Spinner /> : <></>}
-      <div className={loading ? "hidden" : ""}>
-        <ToastContainer />
-        <Component {...pageProps} />
-      </div>
+      <Component {...pageProps} />
+      <ToastContainer
+        position="bottom-right"
+        theme="dark"
+        autoClose={5000}
+        pauseOnHover
+        draggable={false}
+        toastStyle={TOAST_STYLE}
+      />
     </>
   );
 }
-
-export default MyApp;

@@ -1,98 +1,58 @@
 import { toast } from "react-toastify";
 
-export const verifyUsername = (username) => {
-  if (!username) {
-    showError("Username cannot be empty");
-    return false;
-  }
-  if (username.length < 2 || username.length > 20) {
-    showError("Username must have between 2-20 characters");
-    return false;
-  }
-  if (!/^[a-zA-Z0-9_]+$/.test(username)) {
-    showError("Username may only contain letters and numbers");
-    return false;
-  }
-  return true;
-};
+// Toasts. Position, theme and timing are set once on the ToastContainer in pages/_app.js.
+export const showError = (message) => toast.error(String(message || "Something went wrong."));
+export const showSuccess = (message) => toast.success(String(message));
+export const showWarning = (message) => toast.warning(String(message));
+export const showInfo = (message) => toast.info(String(message));
 
-export const verifyEmail = (email) => {
-  if (!email) {
-    showError("Email cannot be empty");
-    return false;
-  }
-  if (
-    !/(?:[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*|"(?:[\x01-\x08\x0b\x0c\x0e-\x1f\x21\x23-\x5b\x5d-\x7f]|\\[\x01-\x09\x0b\x0c\x0e-\x7f])*")@(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|\[(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?|[a-z0-9-]*[a-z0-9]:(?:[\x01-\x08\x0b\x0c\x0e-\x1f\x21-\x5a\x53-\x7f]|\\[\x01-\x09\x0b\x0c\x0e-\x7f])+)\])$/.test(
-      email
-    )
-  ) {
-    showError("Please enter a valid email address");
-    return false;
-  }
-  return true;
-};
+// Validation that mirrors the API (AuthController, ValidPassword). Each returns an error
+// text, or null when the value is fine.
+export const USERNAME_MIN = 3;
+export const USERNAME_MAX = 20;
+export const PASSWORD_MIN = 8;
+export const PASSWORD_MAX = 40;
+// ProjectCreateRequest / ProjectUpdateRequest: @Size(max = 32) on name.
+export const PROJECT_NAME_MAX = 32;
 
-export const verifyPassword = (password, passwordConfirm) => {
-  if (!password) {
-    showError("Password cannot be empty");
-    return false;
+export function validateProjectName(name) {
+  const value = (name || "").trim();
+  if (!value) return "Give the project a title.";
+  if (value.length > PROJECT_NAME_MAX) {
+    return `The title can have at most ${PROJECT_NAME_MAX} characters (it has ${value.length}).`;
   }
-  if (password.length < 8 || password.length > 32) {
-    showError("Password must have between 8-32 characters");
-    return false;
-  }
-  if (!/^(?=.*[a-zA-Z])(?=.*[0-9])/.test(password)) {
-    showError("Password must contain at least one letter and one number");
-    return false;
-  }
-  if (password !== passwordConfirm) {
-    showError("Passwords do not match");
-    return false;
-  }
-  return true;
-};
+  return null;
+}
 
-export const showError = (message) => {
-  toast.error(message, {
-    position: toast.POSITION.BOTTOM_RIGHT,
-    autoClose: 5000,
-    pauseOnHover: false,
-    draggable: false,
-    style: {
-      fontFamily: "Nunito Sans",
-      opacity: 0.9,
-      background: "#1F2937",
-      color: "#F9FAFB",
-    },
-  });
-};
+export function validateUsername(username) {
+  const value = (username || "").trim();
+  if (!value) return "Username cannot be empty.";
+  if (value.length < USERNAME_MIN || value.length > USERNAME_MAX) {
+    return `Username must have between ${USERNAME_MIN} and ${USERNAME_MAX} characters.`;
+  }
+  if (!/^[a-zA-Z0-9_]+$/.test(value)) {
+    return "Username may only contain letters, numbers and underscores.";
+  }
+  return null;
+}
 
-export const showSuccess = (message) => {
-  toast.success(message, {
-    position: toast.POSITION.BOTTOM_RIGHT,
-    autoClose: 5000,
-    pauseOnHover: false,
-    draggable: false,
-    style: {
-      fontFamily: "Nunito Sans",
-      opacity: 0.9,
-      background: "#1F2937",
-      color: "#F9FAFB",
-    },
-  });
-};
+export function validateEmail(email) {
+  const value = (email || "").trim();
+  if (!value) return "Email cannot be empty.";
+  if (value.length > 50) return "Email must have at most 50 characters.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return "Please enter a valid email address.";
+  return null;
+}
 
-export const showWarning = (message) => {
-  toast.warning(message, {
-    position: toast.POSITION.BOTTOM_RIGHT,
-    autoClose: 5000,
-    pauseOnHover: false,
-    draggable: false,
-    style: {
-      fontFamily: "Nunito Sans",
-      opacity: 0.9,
-      background: "#1F2937",
-      color: "#F9FAFB",
-    },
-  });
-};
+export function validatePassword(password, confirmation) {
+  if (!password) return "Password cannot be empty.";
+  if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
+    return `Password must have between ${PASSWORD_MIN} and ${PASSWORD_MAX} characters.`;
+  }
+  if (new TextEncoder().encode(password).length > 72) return "Password is too long.";
+  if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+    return "Password must contain at least one letter and one number.";
+  }
+  if (confirmation !== undefined && password !== confirmation) return "Passwords do not match.";
+  return null;
+}

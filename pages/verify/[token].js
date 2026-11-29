@@ -1,66 +1,72 @@
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/router";
-import Spinner from "../../components/spinner";
-import Nav from "../../components/nav";
+import Layout from "../../components/layout";
 import Button from "../../components/button";
-import { showError } from "../../utils/verify";
-import Head from "next/head";
+import Spinner from "../../components/spinner";
+import { apiRequest } from "../../utils/api";
+
+const LINK = "text-teal-400 hover:text-teal-300 underline duration-300 ease-in-out";
 
 export default function Verify() {
-  const [loading, setLoading] = useState(true);
-  const [header, setHeader] = useState("Loading");
-  const [status, setStatus] = useState(0);
-
   const router = useRouter();
-  const { token } = router.query;
+  const token = typeof router.query.token === "string" ? router.query.token : null;
+  const [result, setResult] = useState(null);
 
   useEffect(() => {
-    if (token) {
-      fetch("https://api.muselab.app/api/auth/verify/" + token, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      })
-        .then((res) => {
-          res
-            .json()
-            .then((data) => {
-              setLoading(false);
-              setStatus(data.status);
-              setHeader(data.message);
-            })
-            .catch((err) => {
-              showError(err.message);
-            });
+    if (!token) return undefined;
+    let active = true;
+    // Body: {status, message}; 404 for an unknown code, 409 when the email is taken.
+    apiRequest(`/auth/verify/${encodeURIComponent(token)}`, { auth: false }).then(
+      (data) => active && setResult({ ok: true, message: data?.message || "Successfully verified email." }),
+      (err) =>
+        active &&
+        setResult({
+          ok: false,
+          status: err.status,
+          message: err.status === 404 ? "This verification link is not valid." : err.message,
         })
-        .catch((err) => {
-          showError(err.message);
-        });
-    }
+    );
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   return (
-    <div className="w-screen h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
-      <Head>
-        <title>Verify MuseLab Email</title>
-        <meta
-          name="description"
-          content="A free plugin for MuseScore 3 enabling real-time collaboration with
-          other users."
-        />
-        <link rel="icon" href="/favicon.ico" />
-      </Head>
-      <Nav />
-      <main className="w-screen h-screen flex flex-col items-center justify-center bg-[url('/assets/background.png')] bg-no-repeat bg-cover px-10 md:px-20 lg:px-32">
-        <h1 className="text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-black text-white mb-10">
-          {header}
-        </h1>
-        {loading && <Spinner />}
-        {status === 200 && (
-          <Button onClick="/login" text="Log into your new account" />
-        )}
-      </main>
-    </div>
+    <Layout title="Verify email" center className="text-center">
+      {!result ? (
+        <Spinner label="Verifying your email…" showLabel />
+      ) : (
+        <>
+          <h1
+            className={`text-3xl md:text-4xl lg:text-5xl font-black mb-10 ${
+              result.ok ? "text-white" : "text-rose-200"
+            }`}
+          >
+            {result.message}
+          </h1>
+          {result.ok ? (
+            <Button href="/login">Log into your new account</Button>
+          ) : (
+            <>
+              {result.status === 404 && (
+                <p className="text-white/70 mb-6 max-w-md mx-auto">
+                  Verification links work for 7 days. For a new account, log in with your username
+                  and password to get a new one. To change your email address, request the change
+                  again on your{" "}
+                  <Link href="/account" className={LINK}>
+                    account page
+                  </Link>
+                  .
+                </p>
+              )}
+              <Button href="/login" variant="secondary">
+                Back to login
+              </Button>
+            </>
+          )}
+        </>
+      )}
+    </Layout>
   );
 }

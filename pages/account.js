@@ -1,293 +1,257 @@
-import React, { useState, useEffect } from "react";
-import Head from "next/head";
-import Nav from "../components/nav";
-import { showError, showSuccess, showWarning } from "../utils/verify";
-import { ToastContainer } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
-import parseJwt from "../utils/parse";
+import React, { useState } from "react";
+import Layout from "../components/layout";
+import Button from "../components/button";
+import { TextField } from "../components/forms";
+import { Badge, ErrorState, Notice, PageHeader, Panel, PanelHeader } from "../components/ui";
+import { PageSpinner } from "../components/spinner";
+import DeleteAccountSection from "../components/delete-account";
+import useRequireLogin from "../hooks/useRequireLogin";
+import useApi from "../hooks/useApi";
+import { apiRequest } from "../utils/api";
+import { updateSession } from "../utils/session";
+import {
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  USERNAME_MAX,
+  showSuccess,
+  validateEmail,
+  validatePassword,
+  validateUsername,
+} from "../utils/verify";
 
-const API = "https://api.muselab.app/api/account";
+const ROLE_LABELS = { ROLE_USER: "User", ROLE_MODERATOR: "Moderator", ROLE_ADMIN: "Administrator" };
+const ROLE_TONES = { ROLE_USER: "slate", ROLE_MODERATOR: "sky", ROLE_ADMIN: "amber" };
 
-const inputClass =
-    "w-full h-12 px-4 py-2 text-sm sm:text-base lg:text-lg ring-1 backdrop-blur-sm ring-slate-600 bg-slate-700/40 rounded-lg text-white placeholder:text-slate-400 font-regular focus:outline-none hover:bg-slate-600/60 focus:bg-slate-600/60 duration-300 ease-in-out";
-const btnClass =
-    "w-full h-12 px-4 py-2 mt-2 text-sm sm:text-base lg:text-lg font-black ring-1 backdrop-blur-sm ring-teal-500/90 bg-teal-500/90 rounded-lg text-white focus:outline-none hover:bg-teal-700/90 duration-300 ease-in-out";
-const disabledInputClass =
-    "w-full h-12 px-4 py-2 text-sm sm:text-base lg:text-lg ring-1 ring-slate-700 bg-slate-800/40 rounded-lg text-white/50 font-regular cursor-not-allowed";
-const labelClass = "text-white/40 text-xs lg:text-sm -mb-2";
+/** A form section that posts to /account/<path> and shows the result inline. */
+function AccountForm({ title, description, submitLabel, onSubmit, children }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+
+  const handle = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setResult(null);
+    try {
+      const outcome = await onSubmit();
+      if (outcome) setResult(outcome);
+    } catch (err) {
+      setResult({ tone: "error", text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel as="form" onSubmit={handle} noValidate className="flex flex-col gap-4">
+      <PanelHeader title={title} description={description} />
+      {children}
+      {result && (
+        <Notice tone={result.tone} role={result.tone === "error" ? "alert" : "status"}>
+          <p>{result.text}</p>
+        </Notice>
+      )}
+      <Button type="submit" loading={busy} className="self-start">
+        {submitLabel}
+      </Button>
+    </Panel>
+  );
+}
 
 export default function Account() {
-    const [me, setMe] = useState({ username: "", email: "", roles: [] });
+  const session = useRequireLogin();
+  const { data: me, error, reload } = useApi(session ? "/account/me" : null);
 
-    const [newUsername, setNewUsername] = useState("");
-    const [usernamePassword, setUsernamePassword] = useState("");
+  const [newUsername, setNewUsername] = useState("");
+  const [usernamePassword, setUsernamePassword] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
-    const [newEmail, setNewEmail] = useState("");
-    const [emailPassword, setEmailPassword] = useState("");
-
-    const [currentPassword, setCurrentPassword] = useState("");
-    const [newPassword, setNewPassword] = useState("");
-    const [confirmPassword, setConfirmPassword] = useState("");
-
-    const getToken = () => {
-        const t = localStorage.getItem("accessToken");
-        const p = parseJwt(t);              
-        if (!t || !p || p.exp * 1000 < Date.now()) {
-            localStorage.clear();
-            window.location.href = "/login";
-            return null;
-        }
-        return t;
-    };
-
-    const authHeaders = (json) => {
-        const t = getToken();
-        if (!t) return null;
-        const h = { Authorization: "Bearer " + t };
-        if (json) h["Content-Type"] = "application/json";
-        return h;
-    };
-
-    const loadMe = () => {
-        fetch(API + "/me", { method: "GET", headers: authHeaders(false) })
-            .then((res) => {
-                if (!res.ok) throw new Error("Failed to load account info.");
-                return res.json();
-            })
-            .then((data) => {
-                setMe(data);
-                setNewUsername(data.username || "");
-                setNewEmail(data.email || "");
-            })
-            .catch((err) => showError(err.message));
-    };
-
-    useEffect(() => {
-        if (localStorage.getItem("isLoggedIn") !== "true") {
-            window.location.href = "/login";
-        } else {
-            loadMe();
-        }
-    }, []);
-
-    const post = (path, body, onOk) => {
-        fetch(API + path, {
-            method: "POST",
-            headers: authHeaders(true),
-            body: JSON.stringify(body),
-        })
-            .then((res) =>
-                res
-                    .json()
-                    .then((data) => {
-                        if (!res.ok) {
-                            throw new Error(data.message || "Request failed.");
-                        }
-                        onOk(data);
-                    })
-                    .catch((err) => showError(err.message))
-            )
-            .catch((err) => showError(err.message));
-    };
-
-    const submitUsername = (e) => {
-        e.preventDefault();
-        if (!newUsername || newUsername.length < 3 || newUsername.length > 20) {
-            showError("Username must be between 3 and 20 characters.");
-            return;
-        }
-        if (!usernamePassword) {
-            showError("Enter your current password to confirm.");
-            return;
-        }
-        post(
-            "/change_username",
-            { password: usernamePassword, newUsername },
-            (data) => {
-                showSuccess(data.message || "Username updated.");
-                localStorage.setItem("username", newUsername);
-                setUsernamePassword("");
-                loadMe();
-            }
-        );
-    };
-
-    const submitEmail = (e) => {
-        e.preventDefault();
-        if (!newEmail) {
-            showError("Email cannot be empty.");
-            return;
-        }
-        if (!emailPassword) {
-            showError("Enter your current password to confirm.");
-            return;
-        }
-        post("/change_email", { password: emailPassword, newEmail }, (data) => {
-            showWarning(
-                data.message || "Check your inbox to verify your new email."
-            );
-            setEmailPassword("");
-        });
-    };
-
-    const submitPassword = (e) => {
-        e.preventDefault();
-        if (!newPassword || newPassword.length < 8) {
-            showError("New password must be at least 8 characters long.");
-            return;
-        }
-        if (newPassword !== confirmPassword) {
-            showError("Passwords do not match.");
-            return;
-        }
-        post(
-            "/update_password",
-            { password: currentPassword, newPassword },
-            (data) => {
-                showSuccess(data.message || "Password updated.");
-                setCurrentPassword("");
-                setNewPassword("");
-                setConfirmPassword("");
-            }
-        );
-    };
-
+  if (error && !me) {
     return (
-        <div className="w-screen min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
-            <Head>
-                <title>MuseLab Account</title>
-                <link rel="icon" href="/favicon.ico" />
-            </Head>
-            <Nav fixed={true} />
-            <ToastContainer />
-            <main className="w-screen min-h-screen pt-28 pb-24 flex flex-col items-center bg-[url('/assets/background.png')] bg-no-repeat bg-cover px-6 md:px-20 lg:px-32">
-                <h1 className="text-3xl md:text-4xl lg:text-5xl font-black text-white mb-2 text-center">
-                    Account <b className="text-teal-400">settings</b>
-                </h1>
-                <p className="text-white/50 font-medium text-sm lg:text-base mb-10 text-center">
-                    Signed in as <b className="text-white/80">{me.username}</b>
-                    {me.roles && me.roles.length > 0 && (
-                        <span className="text-white/40">
-                            {" "}
-                            ({me.roles.join(", ").replaceAll("ROLE_", "")})
-                        </span>
-                    )}
-                </p>
-
-                <div className="w-full max-w-xl flex flex-col gap-8">
-                    <form
-                        className="flex flex-col gap-4 p-6 lg:p-8 rounded-lg ring-1 backdrop-blur-sm ring-slate-600 bg-blue-950/30"
-                        onSubmit={submitUsername}
-                    >
-                        <h2 className="text-xl lg:text-2xl font-black text-white">
-                            Change username
-                        </h2>
-                        <label className={labelClass}>Current username</label>
-                        <input
-                            type="text"
-                            className={disabledInputClass}
-                            value={me.username}
-                            disabled
-                            readOnly
-                        />
-                        <label className={labelClass}>New username</label>
-                        <input
-                            type="text"
-                            placeholder="New username"
-                            className={inputClass}
-                            value={newUsername}
-                            onChange={(e) => setNewUsername(e.target.value)}
-                        />
-                        <input
-                            type="password"
-                            placeholder="Current password"
-                            className={inputClass}
-                            value={usernamePassword}
-                            onChange={(e) => setUsernamePassword(e.target.value)}
-                        />
-                        <button type="submit" className={btnClass}>
-                            Update username
-                        </button>
-                    </form>
-
-                    <form
-                        className="flex flex-col gap-4 p-6 lg:p-8 rounded-lg ring-1 backdrop-blur-sm ring-slate-600 bg-blue-950/30"
-                        onSubmit={submitEmail}
-                    >
-                        <h2 className="text-xl lg:text-2xl font-black text-white">
-                            Change email
-                        </h2>
-                        <p className="text-white/40 text-xs lg:text-sm -mt-2">
-                            A verification link will be sent to the new address. The change
-                            applies only after you verify it.
-                        </p>
-                        <label className={labelClass}>Current email</label>
-                        <input
-                            type="email"
-                            className={disabledInputClass}
-                            value={me.email}
-                            disabled
-                            readOnly
-                        />
-                        <label className={labelClass}>New email</label>
-                        <input
-                            type="email"
-                            placeholder="New email"
-                            className={inputClass}
-                            value={newEmail}
-                            onChange={(e) => setNewEmail(e.target.value)}
-                        />
-                        <input
-                            type="password"
-                            placeholder="Current password"
-                            className={inputClass}
-                            value={emailPassword}
-                            onChange={(e) => setEmailPassword(e.target.value)}
-                        />
-                        <button type="submit" className={btnClass}>
-                            Update email
-                        </button>
-                    </form>
-
-                    <form
-                        className="flex flex-col gap-4 p-6 lg:p-8 rounded-lg ring-1 backdrop-blur-sm ring-slate-600 bg-blue-950/30"
-                        onSubmit={submitPassword}
-                    >
-                        <h2 className="text-xl lg:text-2xl font-black text-white">
-                            Change password
-                        </h2>
-                        <input
-                            type="password"
-                            placeholder="Current password"
-                            className={inputClass}
-                            value={currentPassword}
-                            onChange={(e) => setCurrentPassword(e.target.value)}
-                        />
-                        <input
-                            type="password"
-                            placeholder="New password (min 8 characters)"
-                            className={inputClass}
-                            value={newPassword}
-                            onChange={(e) => setNewPassword(e.target.value)}
-                        />
-                        <input
-                            type="password"
-                            placeholder="Confirm new password"
-                            className={inputClass}
-                            value={confirmPassword}
-                            onChange={(e) => setConfirmPassword(e.target.value)}
-                        />
-                        <button type="submit" className={btnClass}>
-                            Update password
-                        </button>
-                    </form>
-                </div>
-            </main>
-            <footer className="w-screen h-20 flex flex-row justify-center items-center bg-transparent">
-                <p className="text-white/20 font-medium text-sm">
-                    Not affiliated with MuseScore.
-                </p>
-            </footer>
+      <Layout title="Account">
+        <div className="max-w-xl mx-auto mt-10">
+          <ErrorState error={error} onRetry={reload} title="Could not load your account." />
         </div>
+      </Layout>
     );
+  }
+  if (!me) {
+    return (
+      <Layout title="Account">
+        <PageSpinner label="Loading your account…" />
+      </Layout>
+    );
+  }
+
+  const roles = Array.isArray(me.roles) ? me.roles : [];
+
+  const changeUsername = async () => {
+    const invalid = validateUsername(newUsername);
+    if (invalid) return { tone: "error", text: invalid };
+    if (!usernamePassword) return { tone: "error", text: "Enter your current password to confirm." };
+    const name = newUsername.trim();
+    const data = await apiRequest("/account/change_username", {
+      method: "POST",
+      body: { password: usernamePassword, newUsername: name },
+    });
+    updateSession({ username: name });
+    setUsernamePassword("");
+    setNewUsername("");
+    showSuccess(data?.message || "Username updated.");
+    reload();
+    return { tone: "success", text: `Your username is now ${name}.` };
+  };
+
+  const changeEmail = async () => {
+    const invalid = validateEmail(newEmail);
+    if (invalid) return { tone: "error", text: invalid };
+    if (!emailPassword) return { tone: "error", text: "Enter your current password to confirm." };
+    const data = await apiRequest("/account/change_email", {
+      method: "POST",
+      body: { password: emailPassword, newEmail: newEmail.trim() },
+    });
+    setEmailPassword("");
+    return {
+      tone: "success",
+      text: `${data?.message || "We have sent a verification link to your email."} The change applies once you open the link sent to ${newEmail.trim()}.`,
+    };
+  };
+
+  const changePassword = async () => {
+    if (!currentPassword) return { tone: "error", text: "Enter your current password." };
+    const invalid = validatePassword(newPassword, confirmPassword);
+    if (invalid) return { tone: "error", text: invalid };
+    const data = await apiRequest("/account/update_password", {
+      method: "POST",
+      body: { password: currentPassword, newPassword },
+    });
+    // Other tokens stop working; the API sends a fresh one for this browser.
+    if (data && data.accessToken) updateSession({ accessToken: data.accessToken });
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    showSuccess(data?.message || "Password updated.");
+    return {
+      tone: "success",
+      text: "Password updated. You were logged out on other devices and in the plugin.",
+    };
+  };
+
+  return (
+    <Layout title="Account" width="max-w-3xl">
+      <PageHeader
+        title={
+          <>
+            Account <b className="text-teal-400">settings</b>
+          </>
+        }
+      />
+
+      <div className="flex flex-col gap-6">
+        <Panel aria-labelledby="profile-heading">
+          <PanelHeader id="profile-heading" title="Profile" />
+          <dl className="grid gap-4 sm:grid-cols-3">
+            <div className="min-w-0">
+              <dt className="text-xs uppercase tracking-wider text-white/50">Username</dt>
+              <dd className="font-black text-white break-all">{me.username}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-xs uppercase tracking-wider text-white/50">Email</dt>
+              <dd className="font-black text-white break-all">{me.email}</dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wider text-white/50">Roles</dt>
+              <dd className="flex flex-wrap gap-1.5 mt-1">
+                {roles.length === 0 && <span className="text-white/60">—</span>}
+                {roles.map((role) => (
+                  <Badge key={role} tone={ROLE_TONES[role] || "slate"}>
+                    {ROLE_LABELS[role] || role.replace(/^ROLE_/, "").toLowerCase()}
+                  </Badge>
+                ))}
+              </dd>
+            </div>
+          </dl>
+        </Panel>
+
+        <AccountForm title="Change username" submitLabel="Update username" onSubmit={changeUsername}>
+          <TextField
+            label="New username"
+            autoComplete="username"
+            value={newUsername}
+            onChange={(e) => setNewUsername(e.target.value)}
+            placeholder={me.username}
+            maxLength={USERNAME_MAX}
+          />
+          <TextField
+            label="Current password"
+            type="password"
+            autoComplete="current-password"
+            value={usernamePassword}
+            onChange={(e) => setUsernamePassword(e.target.value)}
+          />
+        </AccountForm>
+
+        <AccountForm
+          title="Change email"
+          description="A verification link is sent to the new address. The change applies only after you open it."
+          submitLabel="Update email"
+          onSubmit={changeEmail}
+        >
+          <TextField
+            label="New email"
+            type="email"
+            autoComplete="email"
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            placeholder={me.email}
+            maxLength={50}
+          />
+          <TextField
+            label="Current password"
+            type="password"
+            autoComplete="current-password"
+            value={emailPassword}
+            onChange={(e) => setEmailPassword(e.target.value)}
+          />
+        </AccountForm>
+
+        <AccountForm
+          title="Change password"
+          description="You stay logged in here; other devices and the plugin have to log in again."
+          submitLabel="Update password"
+          onSubmit={changePassword}
+        >
+          <TextField
+            label="Current password"
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+          />
+          <TextField
+            label="New password"
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            hint={`${PASSWORD_MIN}–${PASSWORD_MAX} characters with at least one letter and one number.`}
+            maxLength={PASSWORD_MAX}
+          />
+          <TextField
+            label="Confirm new password"
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            maxLength={PASSWORD_MAX}
+          />
+        </AccountForm>
+
+        <DeleteAccountSection />
+      </div>
+    </Layout>
+  );
 }

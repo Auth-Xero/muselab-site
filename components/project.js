@@ -1,27 +1,49 @@
 import React from "react";
-import Button from "./button";
+import Link from "next/link";
+import { Badge } from "./ui";
+import { PresetBadge } from "./permissions";
+import { membersOf } from "../utils/permissions";
+import { formatDate } from "../utils/format";
 
-export default function Project({ project }) {
-  const collaborators = project.users ? project.users.length : 0;
-  const versions = project.files ? project.files.length : 0;
+/** A project tile on the projects page. */
+export default function ProjectCard({ project, session }) {
+  const members = membersOf(project);
+  const me = members.find((m) => session && m.id === session.userId);
+  const files = Array.isArray(project.files) ? project.files : [];
+  const latest = files.reduce((max, f) => (f.date && (!max || f.date > max) ? f.date : max), null);
+  const details = [project.genre, project.ensemble].filter((v) => v && v !== "Any").join(" · ");
 
   return (
-    <section className="relative flex flex-col items-center justify-center rounded-lg backdrop-blur-sm pt-6 pb-9 ring-1 ring-slate-600 bg-blue-950/30 hover:scale-105 hover:shadow-sm duration-300 ease-in-out min-w-[250px]">
-      {project.version && (
-        <span className="absolute top-3 right-3 z-10 px-2 py-0.5 rounded-md text-[10px] sm:text-xs font-black text-teal-300 ring-1 ring-teal-500/60 bg-teal-500/10">
-          v{project.version}
-        </span>
+    <Link
+      href={`/projects/${project.projectId}`}
+      className="group flex flex-col h-full rounded-xl ring-1 ring-slate-600 bg-blue-950/30 backdrop-blur-xs p-5 hover:scale-[1.02] hover:shadow-sm hover:bg-blue-950/50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-teal-400 duration-300 ease-in-out"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-lg sm:text-xl font-black text-white break-words group-hover:text-teal-200 duration-300">
+          {project.name || "Untitled project"}
+        </h2>
+        {project.version && <Badge tone="teal">MuseScore {project.version}</Badge>}
+      </div>
+      <p className="text-white/60 text-sm mt-1 min-h-5">{details}</p>
+      <dl className="grid grid-cols-3 gap-2 mt-4 text-sm">
+        <div>
+          <dt className="text-white/50 text-xs uppercase tracking-wider">Members</dt>
+          <dd className="font-black text-white">{members.length}</dd>
+        </div>
+        <div>
+          <dt className="text-white/50 text-xs uppercase tracking-wider">Versions</dt>
+          <dd className="font-black text-white">{files.length}</dd>
+        </div>
+        <div>
+          <dt className="text-white/50 text-xs uppercase tracking-wider">Updated</dt>
+          <dd className="font-black text-white">{formatDate(latest || project.date)}</dd>
+        </div>
+      </dl>
+      {me && (
+        <p className="mt-auto pt-4 flex items-center gap-2 text-xs text-white/60">
+          Your access: <PresetBadge preset={me.preset} />
+        </p>
       )}
-      <h2 className="relative z-10 text-base sm:text-lg md:text-xl lg:text-2xl font-black text-white">
-        {project.name}
-      </h2>
-      <p className="relative z-10 text-white/50 font-regular text-xs sm:text-base xl:text-lg">
-        Collaborators: {collaborators}
-      </p>
-      <p className="relative z-10 text-white/50 font-regular text-xs sm:text-base xl:text-lg mb-2">
-        Versions: {versions}
-      </p>
-      <Button onClick={"/projects/" + project.projectId} text="Edit project" />
-    </section>
+    </Link>
   );
 }

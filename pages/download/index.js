@@ -1,15 +1,9 @@
 import React from "react";
 import Link from "next/link";
-import { FaWindows, FaApple, FaLinux } from "react-icons/fa";
+import { FaWindows } from "react-icons/fa";
 import { MdFolderZip } from "react-icons/md";
 import Layout from "../../components/layout";
 import Downloader from "../../components/downloader";
-
-const downloads = [
-  { title: "Windows", filename: "muselab-win.exe", icon: <FaWindows /> },
-  { title: "MacOS", filename: "muselab-mac.zip", icon: <FaApple /> },
-  { title: "Linux", filename: "muselab-linux", icon: <FaLinux /> },
-];
 
 export default function Download() {
   return (
@@ -18,22 +12,16 @@ export default function Download() {
         Download MuseLab
       </h1>
       <p className="w-full text-base md:text-lg xl:text-2xl text-white max-w-5xl">
-        Select the right <b className="text-rose-400">installer</b> for your{" "}
-        <b className="text-indigo-300">machine</b>.
+        On <b className="text-rose-400">Windows</b>, run the{" "}
+        <b className="text-indigo-300">installer</b>: it puts MuseLab into MuseScore 4 and
+        MuseScore 3 for you.
       </p>
-      <p className="w-full text-base md:text-lg xl:text-2xl text-white max-w-5xl">
-        <b className="text-purple-300">Double-click</b> to run the{" "}
-        <b className="text-pink-300">executable</b> to automatically install MuseLab.
-      </p>
-      <ul className="grid w-full max-w-4xl grid-cols-1 sm:grid-cols-3 gap-5 mt-8">
-        {downloads.map((download) => (
-          <li key={download.title}>
-            <Downloader {...download} />
-          </li>
-        ))}
-      </ul>
+      <div className="w-full max-w-xs mt-8">
+        <Downloader title="Windows" filename="muselab-win.exe" icon={<FaWindows />} />
+      </div>
       <p className="w-full text-base md:text-lg xl:text-2xl text-white max-w-5xl my-6">
-        Or, if you prefer to install MuseLab <b className="text-orange-300">manually:</b>
+        On <b className="text-purple-300">macOS</b> and <b className="text-pink-300">Linux</b>,
+        or if you prefer to install MuseLab <b className="text-orange-300">manually:</b>
       </p>
       <Link
         className="relative flex flex-col items-center justify-center rounded-lg backdrop-blur-xs py-8 ring-1 ring-slate-600 bg-blue-950/30 hover:scale-105 hover:shadow-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-teal-400 duration-300 ease-in-out w-full max-w-xs overflow-hidden"

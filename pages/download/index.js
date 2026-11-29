@@ -4,6 +4,7 @@ import { FaWindows } from "react-icons/fa";
 import { MdFolderZip } from "react-icons/md";
 import Layout from "../../components/layout";
 import Downloader from "../../components/downloader";
+import { WINDOWS_INSTALLER } from "../../utils/downloads";
 
 export default function Download() {
   return (
@@ -17,7 +18,7 @@ export default function Download() {
         MuseScore 3 for you.
       </p>
       <div className="w-full max-w-xs mt-8">
-        <Downloader title="Windows" filename="muselab-win.exe" icon={<FaWindows />} />
+        <Downloader title="Windows" filename={WINDOWS_INSTALLER} icon={<FaWindows />} />
       </div>
       <p className="w-full text-base md:text-lg xl:text-2xl text-white max-w-5xl my-6">
         On <b className="text-purple-300">macOS</b> and <b className="text-pink-300">Linux</b>,

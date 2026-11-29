@@ -1,4 +1,4 @@
-const { WINDOWS_INSTALLER } = require("./utils/downloads");
+const { WINDOWS_INSTALLER, OLD_WINDOWS_INSTALLERS } = require("./utils/downloads");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -14,8 +14,12 @@ const nextConfig = {
       // The plugin upload page was replaced by the read-only release status page:
       // plugins are deployed from git by Jenkins now.
       { source: "/admin/plugin", destination: "/admin/release", permanent: false },
-      // Links to the old installer name keep working and always get the current installer.
-      { source: "/downloads/muselab-win.exe", destination: `/downloads/${WINDOWS_INSTALLER}`, permanent: false },
+      // Links to older installers keep working and always get the current one.
+      ...OLD_WINDOWS_INSTALLERS.map((name) => ({
+        source: `/downloads/${name}`,
+        destination: `/downloads/${WINDOWS_INSTALLER}`,
+        permanent: false,
+      })),
     ];
   },
 };
